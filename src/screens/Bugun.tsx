@@ -1,70 +1,182 @@
-import { eventsOn, todayTasks, useStore } from '../store';
-import { EventRow } from '../components/EventRow';
-import { longDate, today } from '../dates';
-import { TaskRow, WaitChip } from '../components/TaskRow';
+import { useState } from 'react';
+import { eventsOn, useStore } from '../store';
+import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { WeatherChip } from '../components/WeatherChip';
+import { Icon } from '../components/Icon';
+import { buildTask } from '../capture';
+import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
 import type { Task } from '../types';
 
+type Filter = 'all' | 'work' | 'life';
+
+interface Row {
+  key: string;
+  time: string | null;
+  end?: string | null;
+  task?: Task;
+  title: string;
+  meet: boolean;
+  past?: boolean;
+}
+
+// Telefon Bugün: sıradaki toplantı, kaçırma uyarısı, İş / Diğer filtresi, günün akışı, saati olmayanlar, sonraki günler.
 export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawer: () => void }) {
-  const { tasks, events, loading } = useStore();
-  const todayEvents = eventsOn(events, today());
-  const list = todayTasks(tasks).sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
-  const done = list.filter((t) => t.done_at).length;
-  const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).sort((a, b) => (a.waiting_since || '').localeCompare(b.waiting_since || ''));
-  const someday = tasks.filter((t) => t.bucket === 'someday' && !t.done_at).length;
-  const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at);
+  const { tasks, events, loading, toggleDone, add } = useStore();
+  const t0 = today();
+  const [f, setF] = useState<Filter>('all');
+  const [sheet, setSheet] = useState(false);
+  const [cap, setCap] = useState('');
+  const [dest, setDest] = useState<'inbox' | 'today'>('inbox');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const list = todayList(tasks);
+  const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
+  const open = list.filter((t) => !t.done_at).length;
+  const next = nextEvent(events);
+  const miss = missAlert(tasks);
+  const now = nowHM();
+  const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at).length;
+  const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).length;
+
+  const flow: Row[] = [
+    ...eventsOn(events, t0)
+      .filter(() => keep(true))
+      .map((e) => ({
+        key: e.id,
+        time: e.all_day ? null : hm(e.starts_at),
+        end: e.ends_at && !e.all_day ? hm(e.ends_at) : null,
+        title: e.title,
+        meet: true,
+        past: new Date(e.ends_at || e.starts_at).getTime() < Date.now()
+      })),
+    ...list.filter((t) => t.time_of_day && keep(isWork(t))).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: t.title, meet: false }))
+  ]
+    .filter((r) => r.time)
+    .sort((a, b) => a.time!.localeCompare(b.time!));
+  const loose = list.filter((t) => !t.time_of_day && keep(isWork(t)));
+  const nowIdx = flow.findIndex((r) => r.time! > now);
+
+  const d = parse(t0);
+
+  const row = (r: Row) => {
+    const t = r.task;
+    return (
+      <div key={r.key} className={'prow' + (r.meet ? ' is-meet' : '') + (t?.done_at ? ' is-done' : '') + (r.past ? ' is-past' : '')}>
+        {r.time && (
+          <span className="prow-tm mono">{r.time}{r.end && <small>{r.end}</small>}</span>
+        )}
+        <button type="button" className="prow-x" onClick={() => t && onOpen(t)} disabled={!t}>
+          <b>{r.title}</b>
+          {t && (t.area || t.recurrence_id || (t.scheduled_date! < t0 && !t.done_at)) && (
+            <span className="prow-meta">
+              {t.area && <span className={'bchip ' + (isWork(t) ? 'bchip-work' : 'bchip-life')}>{t.area}</span>}
+              {t.recurrence_id && <span className="bchip bchip-rout"><Icon name="repeat" size={11} /> rutin</span>}
+              {t.scheduled_date! < t0 && !t.done_at && <span className="bchip bchip-late">gecikti</span>}
+            </span>
+          )}
+        </button>
+        {t && (
+          <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
+            {t.done_at && <Icon name="check" size={14} />}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = buildTask(cap, dest === 'today' ? 'today' : null);
+    if (!t) return;
+    setCap('');
+    setSheet(false);
+    await add(t);
+    setToast(t.bucket === 'inbox' ? "Inbox'a gitti" : t.scheduled_date === t0 ? 'Bugüne eklendi' : 'Kaydedildi');
+    window.setTimeout(() => setToast(null), 2000);
+  };
 
   return (
-    <section className="screen">
-      <header className="screen-head row-between">
+    <section className="screen ptoday">
+      <header className="ptoday-hd">
         <div>
-          <div className="eyebrow">{longDate(today()).toLocaleUpperCase('tr')}</div>
-          <h1 className="h1">Bugün</h1>
+          <h1 className="h1">{DAY_LONG[weekdayIndex(t0)]}</h1>
+          <span className="muted small">{d.getDate()} {MONTHS[d.getMonth()]} · {open} görev açık</span>
         </div>
-        <span className="mono muted">{done}/{list.length}</span>
+        <WeatherChip />
       </header>
-      <WeatherChip />
 
-      {todayEvents.length > 0 && (
-        <div className="events">
-          <div className="events-head">İş takvimi</div>
-          {todayEvents.map((e) => <EventRow key={e.id} event={e} />)}
+      {next && (
+        <div className="pnow">
+          <span className="pnow-k">{next.live ? 'Şu an' : `Sıradaki · ${untilText(next.mins)}`}</span>
+          <b>{next.ev.title}</b>
+          <span className="pnow-pill mono">{hm(next.ev.starts_at)}{next.ev.ends_at ? '–' + hm(next.ev.ends_at) : ''}</span>
         </div>
       )}
 
-      <div className="list">
-        {loading && <p className="muted">Yükleniyor…</p>}
-        {!loading && list.length === 0 && <p className="empty">Bugün için iş yok. Hafta ekranından bir şey çekebilirsin.</p>}
-        {list.map((t) => <TaskRow key={t.id} task={t} onOpen={onOpen} />)}
-      </div>
-
-      {inbox.length > 0 && (
-        <div className="card">
-          <div className="section-head"><h2 className="h3">Inbox · ayıklanacak</h2><span className="mono muted">{inbox.length}</span></div>
-          {inbox.slice(0, 4).map((t) => (
-            <button key={t.id} type="button" className="mini-row" onClick={() => onOpen(t)}>
-              <span className="ellipsis">{t.title}</span>
-            </button>
-          ))}
-        </div>
+      {miss && (
+        <button type="button" className="balert" onClick={() => onOpen(miss)}>
+          <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {miss.title}</span>
+        </button>
       )}
 
-      <div className="card card-sand" id="cekmece">
-        <div className="section-head">
-          <h2 className="h3">Bekler çekmecesi</h2>
-          <button type="button" className="text-btn" onClick={onDrawer}>Tümü ({waiting.length})</button>
-        </div>
-        {waiting.length === 0 && <p className="muted small">Bekleyen bir şey yok.</p>}
-        {waiting.slice(0, 3).map((t) => (
-          <button key={t.id} type="button" className="mini-row" onClick={() => onOpen(t)}>
-            <span className="ellipsis">{t.title}</span>
-            <WaitChip since={t.waiting_since} />
-          </button>
+      <div className="pseg" role="tablist">
+        {([['all', 'Hepsi'], ['work', 'İş'], ['life', 'Diğer dünyalar']] as [Filter, string][]).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={f === k} className={f === k ? 'is-on' : ''} onClick={() => setF(k)}>{l}</button>
         ))}
-        <div className="card-foot">
-          <span className="muted small">Someday: {someday} fikir</span>
-        </div>
       </div>
+
+      <h2 className="ph2">Günün akışı</h2>
+      <div className="pflow">
+        {loading && <p className="muted">Yükleniyor…</p>}
+        {!loading && flow.length === 0 && <p className="muted small">Saatli bir şey yok.</p>}
+        {flow.map((r, i) => (
+          <div key={r.key + 'w'} style={{ display: 'contents' }}>
+            {i === nowIdx && <div className="pnowline mono">{now} şimdi</div>}
+            {row(r)}
+          </div>
+        ))}
+      </div>
+
+      <h2 className="ph2">Saati olmayanlar</h2>
+      <div className="pflow">
+        {!loading && loose.length === 0 && <p className="muted small">Bugün için başka iş yok.</p>}
+        {loose.map((t) => row({ key: t.id, time: null, task: t, title: t.title, meet: false }))}
+      </div>
+
+      <h2 className="ph2">Sonraki günler</h2>
+      <div className="pdays">
+        {nextDays(tasks, events, 3).map(({ day, items }) => (
+          <div key={day} className="pday3">
+            <b>{dayTitle(day)}</b>
+            {items.length === 0 && <span className="muted small">Boş</span>}
+            {items.slice(0, 4).map((it) => (
+              <div key={it.key} className="pday3-i"><i className="mono">{it.time || '—'}</i><span className="ellipsis">{it.title}</span></div>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="plinks">
+        <button type="button" className="text-btn" onClick={onDrawer}>Inbox {inbox} · Bekler {waiting} <Icon name="right" size={14} /></button>
+      </div>
+
+      <button type="button" className="pfab" aria-label="Yakala" onClick={() => setSheet(true)}><Icon name="plus" size={26} /></button>
+
+      {sheet && (
+        <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && setSheet(false)}>
+          <form className="sheet" onSubmit={save}>
+            <div className="sheet-head"><h2 className="h2">Yakala</h2><button type="button" className="icon-btn" aria-label="Kapat" onClick={() => setSheet(false)}><Icon name="close" /></button></div>
+            <textarea className="field field-lg" rows={3} autoFocus placeholder="Yaz ya da klavyedeki mikrofonla konuş…" value={cap} onChange={(e) => setCap(e.target.value)} />
+            <div className="chips">
+              <button type="button" className={'pill pill-sm' + (dest === 'inbox' ? ' is-on' : '')} onClick={() => setDest('inbox')}>Inbox</button>
+              <button type="button" className={'pill pill-sm' + (dest === 'today' ? ' is-on' : '')} onClick={() => setDest('today')}>Bugüne ekle</button>
+            </div>
+            <p className="muted small">Inbox'a gidenler Haftalık Planlama'da dünyasına yerleşir.</p>
+            <button className="btn btn-primary btn-lg" disabled={!cap.trim()}>Kaydet</button>
+          </form>
+        </div>
+      )}
+      {toast && <div className="ptoast" role="status">{toast}</div>}
     </section>
   );
 }
