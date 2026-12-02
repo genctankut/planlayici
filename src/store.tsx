@@ -19,6 +19,7 @@ export interface NewTask {
   scheduled_date?: string | null;
   area?: string | null;
   link?: string | null;
+  time_of_day?: string | null;
 }
 
 interface Store {
@@ -30,7 +31,7 @@ interface Store {
   settings: Settings;
   loading: boolean;
   error: string | null;
-  add: (t: NewTask) => Promise<void>;
+  add: (t: NewTask) => Promise<Task | null>;
   update: (id: string, patch: Partial<Task>) => Promise<void>;
   toggleDone: (t: Task) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -136,13 +137,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       scheduled_date: n.scheduled_date ?? null,
       area: n.area ?? null,
       link: n.link ?? null,
+      time_of_day: n.time_of_day ?? null,
       waiting_since: n.bucket === 'waiting' ? today() : null,
       sort_order: Date.now() / 1e6,
       source: 'app'
     };
     const { data, error } = await supabase.from('plan_tasks').insert(row).select().single();
-    if (error) return setError(error.message);
+    if (error) {
+      setError(error.message);
+      return null;
+    }
     setTasks((ts) => [...ts, data as Task]);
+    return data as Task;
   }, []);
 
   const update = useCallback(async (id: string, patch: Partial<Task>) => {

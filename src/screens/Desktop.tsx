@@ -1,85 +1,239 @@
-import { useState } from 'react';
-import { eventsOn, todayTasks, useStore } from '../store';
-import { EventRow } from '../components/EventRow';
-import { today } from '../dates';
-import { TaskRow, WaitChip } from '../components/TaskRow';
+import { useEffect, useRef, useState } from 'react';
+import { eventsOn, useStore } from '../store';
+import { longDate, today } from '../dates';
 import { WeatherChip } from '../components/WeatherChip';
-import { CalendarPanel } from '../components/CalendarPanel';
+import { Notebook } from '../components/Notebook';
+import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
-import type { Task } from '../types';
+import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, todayList, untilText, WORK } from '../today';
+import type { Task, WorkEvent } from '../types';
+
+// İş bilgisayarında yanda açık duran Bugün masası:
+// üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
+// ortada İş | Diğer dünyalar görevleri, sağda günlük not defteri, altta sonraki 3 gün.
+
+const START_H = 8;
+const END_H = 21;
+const PX = 46; // bir saatin yüksekliği
+
+function useMinute() {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => set((x) => x + 1), 60000);
+    return () => window.clearInterval(t);
+  }, []);
+}
+
+function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
+  const mins = (d: Date) => d.getHours() * 60 + d.getMinutes();
+  const top = (m: number) => ((m - START_H * 60) / 60) * PX;
+  const nowM = mins(new Date());
+  const timed = tasks.filter((t) => t.time_of_day && !isWork(t));
+  const allDay = events.filter((e) => e.all_day);
+  return (
+    <>
+      {allDay.map((e) => <div key={e.id} className="bev-allday">{e.title}</div>)}
+      <div className="btl" style={{ height: (END_H - START_H) * PX }}>
+        {Array.from({ length: END_H - START_H + 1 }, (_, i) => (
+          <div key={i} className="btl-hr" style={{ top: i * PX }}><span>{String(START_H + i).padStart(2, '0')}:00</span></div>
+        ))}
+        {events.filter((e) => !e.all_day).map((e) => {
+          const s = mins(new Date(e.starts_at));
+          const en = e.ends_at ? mins(new Date(e.ends_at)) : s + 30;
+          if (en <= START_H * 60 || s >= END_H * 60) return null;
+          return (
+            <div
+              key={e.id}
+              className={'bev bev-work' + (en < nowM ? ' is-past' : '')}
+              style={{ top: top(Math.max(s, START_H * 60)), height: Math.max(22, ((en - s) / 60) * PX - 2) }}
+              title={[e.title, e.attendees].filter(Boolean).join('\n')}
+            >
+              <b>{e.title}</b>
+              <small>{hm(e.starts_at)}{e.ends_at ? '–' + hm(e.ends_at) : ''}</small>
+            </div>
+          );
+        })}
+        {timed.map((t) => {
+          const [h, m] = t.time_of_day!.split(':').map(Number);
+          const s = h * 60 + m;
+          if (s < START_H * 60 || s >= END_H * 60) return null;
+          return (
+            <div key={t.id} className={'bev bev-life' + (t.done_at ? ' is-past' : '')} style={{ top: top(s), height: 24 }}>
+              <b>{t.time_of_day!.slice(0, 5)} {t.title}</b>
+            </div>
+          );
+        })}
+        {nowM >= START_H * 60 && nowM <= END_H * 60 && <div className="btl-now" style={{ top: top(nowM) }} title={'Şimdi ' + nowHM()} />}
+      </div>
+    </>
+  );
+}
+
+function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
+  const { toggleDone } = useStore();
+  const late = !t.done_at && t.scheduled_date! < today();
+  const soon = !t.done_at && !isWork(t) && t.time_of_day && t.time_of_day.slice(0, 5) >= nowHM() && t.time_of_day.slice(0, 5) <= addMin(nowHM(), 120);
+  return (
+    <div className={'btask' + (t.done_at ? ' is-done' : '') + (soon ? ' is-hot' : '')}>
+      <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
+        {t.done_at && <Icon name="check" size={14} />}
+      </button>
+      <button type="button" className="btask-body" onClick={() => onOpen(t)}>
+        <span className="btask-title">{t.title}</span>
+        {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
+          <span className="btask-meta">
+            {t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
+            {t.area && !isWork(t) && <span className="bchip bchip-life">{t.area}</span>}
+            {t.recurrence_id && <Icon name="repeat" size={12} label="Rutin" />}
+            {late && <span className="bchip bchip-late">gecikti</span>}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
+function addMin(hmS: string, n: number): string {
+  const [h, m] = hmS.split(':').map(Number);
+  const x = h * 60 + m + n;
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+}
+
+function AddRow({ work }: { work: boolean }) {
+  const { add } = useStore();
+  const [v, setV] = useState('');
+  return (
+    <form
+      className="baddrow"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const t = buildTask(v, 'today');
+        if (!t) return;
+        setV('');
+        await add({ ...t, area: work ? WORK : null });
+      }}
+    >
+      <input className="baddrow-in" placeholder={work ? '+ İş görevi ekle' : '+ Kişisel görev ekle'} value={v} onChange={(e) => setV(e.target.value)} aria-label={work ? 'İş görevi ekle' : 'Kişisel görev ekle'} />
+    </form>
+  );
+}
 
 export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
+  useMinute();
   const { tasks, events, add } = useStore();
-  const todayEvents = eventsOn(events, today());
-  const [note, setNote] = useState('');
-  const list = todayTasks(tasks).sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
-  const done = list.filter((t) => t.done_at).length;
-  const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).sort((a, b) => (a.waiting_since || '').localeCompare(b.waiting_since || ''));
-  const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at);
+  const t0 = today();
+  const todayEvents = eventsOn(events, t0);
+  const list = todayList(tasks);
+  const work = list.filter(isWork);
+  const life = list.filter((t) => !isWork(t));
+  const open = list.filter((t) => !t.done_at).length;
+  const next = nextEvent(events);
+  const miss = missAlert(tasks);
+  const days = nextDays(tasks, events, 3);
+  const [cap, setCap] = useState('');
+  const [flash, setFlash] = useState(false);
+  const capRef = useRef<HTMLInputElement>(null);
 
-  const save = async (e: React.FormEvent) => {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        capRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
+  const capture = async (e: React.FormEvent) => {
     e.preventDefault();
-    const t = buildTask(note, null);
+    const t = buildTask(cap, null);
     if (!t) return;
-    setNote('');
+    setCap('');
     await add(t);
+    setFlash(true);
+    window.setTimeout(() => setFlash(false), 1800);
   };
 
   return (
-    <div className="desk-grid">
-      <section className="desk-col">
-        <div className="row-between">
-          <h1 className="h1 h1-lg">Bugünün işleri</h1>
-          <span className="mono muted">{done}/{list.length}</span>
+    <div className="bdesk">
+      <header className="btop">
+        <div className="bdate">
+          <h1 className="h1">{longDate(t0)}</h1>
+          <WeatherChip />
         </div>
-        <WeatherChip />
-        {todayEvents.length > 0 && (
-          <div className="events">
-            <div className="events-head">İş takvimi</div>
-            {todayEvents.map((e) => <EventRow key={e.id} event={e} />)}
+        {next && (
+          <div className="bnext">
+            <span className="bdot" />
+            <span>
+              {next.live ? 'Şu an: ' : 'Sıradaki: '}<b className="mono">{hm(next.ev.starts_at)}</b> {next.ev.title}
+              {!next.live && <> · <b>{untilText(next.mins)}</b></>}
+            </span>
           </div>
         )}
-        <div className="list">
-          {list.length === 0 && <p className="empty">Bugün için iş yok.</p>}
-          {list.map((t) => <TaskRow key={t.id} task={t} onOpen={onOpen} />)}
-        </div>
-      </section>
+        {miss && (
+          <button type="button" className="balert" onClick={() => onOpen(miss)} title="Diğer dünyalardan saati yaklaşan">
+            <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {miss.title}</span>
+          </button>
+        )}
+      </header>
 
-      <section className="desk-col">
-        <form className="card card-cream" onSubmit={save}>
-          <label htmlFor="hizli" className="h3">Hızlı not</label>
-          <div className="row-gap">
-            <input id="hizli" className="field" placeholder="Aklına geleni yaz, Enter" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn btn-primary" disabled={!note.trim()}>Yakala</button>
+      <form className="bcapture" onSubmit={capture} autoComplete="off">
+        <input
+          ref={capRef}
+          value={cap}
+          onChange={(e) => setCap(e.target.value)}
+          placeholder="Aklına geleni yaz, Enter ile Inbox'a gitsin… (#bugün #yarın #hafta da olur)"
+          aria-label="Hızlı yakala"
+        />
+        <kbd>Ctrl K</kbd>
+        <button className="btn btn-primary" disabled={!cap.trim()}>{flash ? 'Gitti' : "Inbox'a at"}</button>
+      </form>
+
+      <div className="bgrid">
+        <section className="bpanel" aria-label="Bugünün takvimi">
+          <h2 className="bpanel-h">Takvim <span className="bpanel-n">{todayEvents.length} toplantı</span></h2>
+          <div className="blegend"><span><i className="bsw bsw-work" /> İş toplantıları</span><span><i className="bsw bsw-life" /> Dünyalar</span></div>
+          <Timeline events={todayEvents} tasks={list} />
+        </section>
+
+        <section className="bpanel" aria-label="Bugünün görevleri">
+          <h2 className="bpanel-h">Bugün yapılacaklar <span className="bpanel-n">{open} açık</span></h2>
+          <div className="bcols">
+            <div className="bcol">
+              <h3 className="bcol-h"><i className="bsw bsw-work" /> İş</h3>
+              {work.length === 0 && <p className="muted small">İş görevi yok.</p>}
+              {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
+              <AddRow work />
+            </div>
+            <div className="bcol">
+              <h3 className="bcol-h"><i className="bsw bsw-life" /> Diğer dünyalar</h3>
+              {life.length === 0 && <p className="muted small">Bugün başka dünyadan iş yok.</p>}
+              {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
+              <AddRow work={false} />
+            </div>
           </div>
-          <p className="muted small">Inbox'a düşer. İstersen # ile yer ver: #bugün #yarın #hafta #bekler #someday</p>
-        </form>
+        </section>
 
-        <div className="card card-sand">
-          <div className="section-head"><h2 className="h3">Bekler çekmecesi</h2><span className="mono muted">{waiting.length}</span></div>
-          {waiting.length === 0 && <p className="muted small">Bekleyen bir şey yok.</p>}
-          {waiting.slice(0, 6).map((t) => (
-            <button key={t.id} type="button" className="mini-row" onClick={() => onOpen(t)}>
-              <span className="ellipsis">{t.title}</span>
-              <WaitChip since={t.waiting_since} />
-            </button>
-          ))}
-        </div>
+        <Notebook />
+      </div>
 
-        {inbox.length > 0 && (
-          <div className="card">
-            <div className="section-head"><h2 className="h3">Inbox · ayıklanacak</h2><span className="mono muted">{inbox.length}</span></div>
-            {inbox.slice(0, 6).map((t) => (
-              <button key={t.id} type="button" className="mini-row" onClick={() => onOpen(t)}><span className="ellipsis">{t.title}</span></button>
+      <section className="bdays" aria-label="Sonraki günler">
+        {days.map(({ day, items }) => (
+          <div key={day} className="bday">
+            <h3 className="bday-h">{dayTitle(day)} <small>{shortDay(day)}</small></h3>
+            {items.length === 0 && <p className="muted small">Boş gün</p>}
+            {items.slice(0, 7).map((it) => (
+              <div key={it.key} className="bday-i">
+                <span className="mono bday-t">{it.time || '—'}</span>
+                <span className="ellipsis">{it.title}</span>
+                <span className={'bchip ' + (it.work ? 'bchip-work' : 'bchip-life')}>{it.meet ? 'Toplantı' : it.work ? 'İş' : 'Dünya'}</span>
+              </div>
             ))}
+            {items.length > 7 && <p className="muted small">+{items.length - 7} daha</p>}
           </div>
-        )}
+        ))}
       </section>
-
-      <aside className="desk-col card card-cream calendar-card">
-        <h2 className="h3">Takvim</h2>
-        <CalendarPanel mode="AGENDA" />
-      </aside>
     </div>
   );
 }
