@@ -84,13 +84,27 @@ Deno.serve(async (req) => {
     return reply('Gönderilen veri okunamadı.', 400);
   }
 
-  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.includes('|'));
+  // Kestirme katılımcıları alt alta yazar: "|" içermeyen satırlar önceki etkinliğin katılımcılarına eklenir.
+  const lines: string[] = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const l = raw.trim().replace(/^'+|'+$/g, '');
+    if (!l) continue;
+    if (l.includes('|')) lines.push(l);
+    else if (lines.length) {
+      const prev = lines[lines.length - 1];
+      const sep = prev.endsWith('|') ? ' ' : prev.split('|').length > 4 ? ', ' : ' | ';
+      lines[lines.length - 1] = prev + sep + l;
+    }
+  }
   const rows: Record<string, unknown>[] = [];
   const bad: string[] = [];
+  let skipped = 0;
   for (const line of lines) {
     const p = line.split('|').map((x) => x.trim());
     const start = parseDate(p[0] ?? '');
     if (!start) { bad.push(line); continue; }
+    // Sadece dünden 15 gün sonrasına kadar olanlar saklanır
+    if (start.getTime() < Date.now() - 86400_000 || start.getTime() > Date.now() + 15 * 86400_000) { skipped++; continue; }
     const end = parseDate(p[1] ?? '');
     const allDay = isYes(p[2] ?? '');
     const title = (p[3] ?? '').slice(0, 300) || 'İş etkinliği';
@@ -103,6 +117,7 @@ Deno.serve(async (req) => {
     });
   }
   if (lines.length > 0 && rows.length === 0) {
+    if (skipped) return reply(`${skipped} etkinlik geldi ama hiçbiri önümüzdeki 14 günde değil, takvim değişmedi. Filtreyi kontrol et.`, 400);
     return reply(`Hiçbir satır okunamadı, takvim değişmedi. İlk satır: ${lines[0].slice(0, 120)}`, 400);
   }
 
@@ -119,5 +134,5 @@ Deno.serve(async (req) => {
   await admin.from('plan_events').delete().eq('user_id', k.user_id).lt('starts_at', new Date(Date.now() - 30 * 86400_000).toISOString());
   await admin.from('plan_capture_keys').update({ last_used_at: new Date().toISOString() }).eq('id', k.id);
 
-  return reply(`✓ İş takvimi güncellendi: ${rows.length} etkinlik` + (bad.length ? ` (${bad.length} satır okunamadı: ${bad[0].slice(0, 80)})` : ''));
+  return reply(`✓ İş takvimi güncellendi: ${rows.length} etkinlik` + (skipped ? ` (${skipped} tanesi 14 gün dışında, atlandı)` : '') + (bad.length ? ` (${bad.length} satır okunamadı: ${bad[0].slice(0, 80)})` : ''));
 });
