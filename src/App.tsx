@@ -7,17 +7,19 @@ import { Yakala } from './screens/Yakala';
 import { Bugun } from './screens/Bugun';
 import { Hafta } from './screens/Hafta';
 import { Cekmece } from './screens/Cekmece';
+import { Dunya } from './screens/Dunya';
 import { DesktopToday } from './screens/Desktop';
 import { TaskSheet } from './components/TaskSheet';
 import { Icon } from './components/Icon';
 import { longDate, today } from './dates';
 import type { Task } from './types';
 
-type Tab = 'yakala' | 'bugun' | 'hafta' | 'cekmece';
+type Tab = 'yakala' | 'bugun' | 'hafta' | 'dunya' | 'cekmece';
 const TABS: [Tab, string, string][] = [
   ['yakala', 'Yakala', 'capture'],
   ['bugun', 'Bugün', 'sun'],
   ['hafta', 'Hafta', 'week'],
+  ['dunya', 'Dünya', 'globe'],
   ['cekmece', 'Çekmece', 'drawer']
 ];
 
@@ -54,6 +56,7 @@ function Shell() {
     tab === 'yakala' ? <Yakala onOpen={onOpen} /> :
     tab === 'hafta' ? <Hafta onOpen={onOpen} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
+    tab === 'dunya' ? <Dunya onOpen={onOpen} /> :
     wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onDrawer={() => setTab('cekmece')} />;
 
   return (
