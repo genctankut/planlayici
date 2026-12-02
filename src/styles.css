@@ -491,3 +491,50 @@ select.field { appearance: auto; }
 }
 .wfold-m { display: none; }
 @media (max-width: 900px) { .wfold-m { display: flex; flex-wrap: nowrap; overflow-x: auto; } .wfold-m .pill { flex: none; } }
+
+/* ===== Proje ekranı ===== */
+.wsub-tag { margin-left: auto; font-size: 10.5px; color: var(--faded); }
+.jhead { display: flex; flex-direction: column; gap: 6px; }
+.jcrumb { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; align-self: flex-start; }
+.jmeta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.jdate { display: inline-flex; align-items: center; gap: 6px; background: var(--cream); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13.5px; color: var(--muted); flex-wrap: wrap; }
+.jdate input { border: 0; background: transparent; font: inherit; color: var(--text); padding: 2px 0; }
+.jpill { font-size: 13px; font-weight: 600; background: var(--ochre-bg); color: var(--coffee); border-radius: 999px; padding: 5px 12px; }
+.jprog { display: inline-flex; align-items: center; gap: 8px; min-width: 200px; flex: 1; max-width: 340px; font-size: 13px; }
+.jprog .pbar-tr { flex: 1; }
+.jtabs { overflow-x: auto; }
+.jtabs .wtab { white-space: nowrap; }
+.jrow { display: flex; gap: 10px; align-items: center; font-size: 14px; padding: 5px 0; border-bottom: 1px solid var(--sand); min-width: 0; }
+.jrow-d { font-size: 12.5px; width: 56px; flex: none; color: var(--muted); }
+.jbar { grid-template-columns: 76px 1fr auto; }
+.jboard { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.jlane { background: var(--sand); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.jlane-h { margin: 0; font-family: var(--head); font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; }
+.jlane-h span { color: var(--muted); font-family: var(--body); font-size: 13px; }
+.jtk { background: #FFFDF8; border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.jtk.is-done .wit-x b { text-decoration: line-through; color: var(--faded); }
+.jday { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.jday-l { display: flex; flex-direction: column; gap: 4px; }
+.jday-l b { font-family: var(--head); font-size: 15px; font-weight: 600; }
+.jday-r { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jin { border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 5px 6px; font: inherit; font-size: 14px; color: var(--text); width: 100%; min-width: 0; }
+.jin:hover { border-color: var(--line); }
+.jin:focus { outline: none; border-color: var(--coffee); background: #fff; }
+.jin.n { text-align: right; }
+.jin-time { width: 96px; flex: none; }
+.jact { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.jact i { font-style: normal; font-size: 12.5px; color: var(--muted); width: 44px; flex: none; }
+.jact span { flex: 1; min-width: 0; }
+.jact .icon-btn { width: 32px; height: 32px; }
+.jadd { display: flex; gap: 6px; }
+.jstay { display: flex; align-items: center; gap: 4px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 4px; margin-top: 2px; }
+.jtbl-wrap { overflow-x: auto; }
+.jtbl { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px; }
+.jtbl th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); }
+.jtbl td { padding: 2px 6px; border-bottom: 1px solid var(--sand); }
+.jtbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+.jtbl tfoot td { font-weight: 600; padding: 8px 6px; }
+.jmini { height: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-width: 70px; }
+.jmini i { display: block; height: 100%; background: var(--coffee); opacity: .7; }
+.jmini.is-over i { background: var(--clay); opacity: 1; }
+@media (max-width: 900px) { .jboard { grid-template-columns: 1fr; } .jday { grid-template-columns: 1fr; } }
