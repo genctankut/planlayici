@@ -172,3 +172,16 @@ textarea.field { resize: vertical; }
   .app-wide .day-label { width: auto; flex-direction: row; align-items: baseline; gap: 8px; }
   .app-wide .week-item-text { font-size: 14px; }
 }
+
+/* İş takvimi etkinlikleri */
+.events { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
+.events-head { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--slate); font-weight: 600; letter-spacing: .02em; }
+.event { display: flex; gap: 12px; align-items: flex-start; width: 100%; min-height: 44px; text-align: left; background: var(--slate-bg); border: 0; border-left: 3px solid var(--slate); border-radius: 10px; padding: 8px 12px; color: var(--text); }
+.event.is-past { opacity: .55; }
+.event-time { font-size: 13px; color: var(--slate); white-space: nowrap; padding-top: 2px; min-width: 88px; }
+.event-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.event-title { font-size: 15px; }
+.event-people { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.event-people.is-open { white-space: normal; }
+.week-event { font-size: 13px; background: var(--slate-bg); border-left: 3px solid var(--slate); border-radius: 8px; padding: 6px 8px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-event .mono { color: var(--slate); }

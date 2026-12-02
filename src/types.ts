@@ -28,4 +28,13 @@ export interface Recurrence {
   last_generated: string | null;
 }
 
+export interface WorkEvent {
+  id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string | null;
+  all_day: boolean;
+  attendees: string | null;
+}
+
 export const AREAS = ['İş', 'Ev', 'Aile', 'Bold Union', 'Spor', 'Seyahat', 'Uygulamalar'];

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, DragOverlay } from '@dnd-kit/core';
-import { useStore } from '../store';
+import { eventsOn, useStore } from '../store';
+import { WeekEvent } from '../components/EventRow';
 import { addDays, DAY_SHORT, mondayOf, MONTHS, parse, today, shortTime } from '../dates';
 import { Icon } from '../components/Icon';
 import type { Task } from '../types';
@@ -27,7 +28,7 @@ function Zone({ id, children, className }: { id: string; children: React.ReactNo
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, update } = useStore();
+  const { tasks, events, update } = useStore();
   const [start, setStart] = useState(mondayOf(today()));
   const [dragging, setDragging] = useState<Task | null>(null);
   const sensors = useSensors(
@@ -80,6 +81,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
             const items = tasks
               .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
               .sort((a, b) => (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
+            const dayEvents = eventsOn(events, d);
             return (
               <Zone key={d} id={d} className={'day' + (d === t0 ? ' is-today' : '') + (d < t0 ? ' is-past' : '')}>
                 <div className="day-label">
@@ -87,7 +89,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                   <span className="day-num">{parse(d).getDate()}</span>
                 </div>
                 <div className="day-items">
-                  {items.length === 0 && <span className="muted small">Boş gün</span>}
+                  {dayEvents.map((e) => <WeekEvent key={e.id} event={e} />)}
+                  {items.length === 0 && dayEvents.length === 0 && <span className="muted small">Boş gün</span>}
                   {items.map((t) => <Item key={t.id} task={t} onOpen={onOpen} />)}
                 </div>
               </Zone>
