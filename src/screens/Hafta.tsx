@@ -1,104 +1,555 @@
-import { useState } from 'react';
-import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, DragOverlay } from '@dnd-kit/core';
-import { eventsOn, useStore } from '../store';
-import { WeekEvent } from '../components/EventRow';
-import { addDays, DAY_SHORT, mondayOf, MONTHS, parse, today, shortTime } from '../dates';
-import { Icon } from '../components/Icon';
-import type { Task } from '../types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  pointerWithin,
+  rectIntersection,
+  type CollisionDetection,
+  type DragEndEvent
+} from '@dnd-kit/core';
 
-function Item({ task, onOpen }: { task: Task; onOpen: (t: Task) => void }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
+// Önce parmağın/imlecin altındaki hedef; yoksa en çok örtüşen.
+const collide: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  return hits.length ? hits : rectIntersection(args);
+};
+import { eventsOn, useStore } from '../store';
+import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
+import { Icon } from '../components/Icon';
+import type { Task, WorkEvent } from '../types';
+
+// Haftalık Planlama: 7 gün yan yana, üstte "Dünyaya at" şeridi, altta Inbox / Onay bekleyenler / Çekmecede unutulanlar.
+// Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık metni düzeltir.
+
+const FORGOTTEN_DAYS = 60;
+const hm = (s: string) => new Date(s).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+function eventHours(evs: WorkEvent[]): number {
+  return evs.reduce((sum, e) => {
+    if (e.all_day || !e.ends_at) return sum;
+    return sum + Math.max(0, (new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime()) / 3600000);
+  }, 0);
+}
+const fmtH = (h: number) => (h === 0 ? '' : `${h.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa`);
+
+function ageDays(t: Task): number {
+  const last = [t.created_at, t.updated_at].filter(Boolean).sort().pop()!;
+  return daysBetween(iso(new Date(last)), today());
+}
+
+type Pick = { id: string; title: string } | null;
+
+// Sürüklenebilir kart (güne ya da dünyaya)
+function Card({
+  task,
+  kind,
+  picked,
+  onPick,
+  onEdit,
+  editing,
+  onOpen,
+  children
+}: {
+  task: Task;
+  kind: 'day' | 'mini' | 'card';
+  picked: boolean;
+  onPick: (t: Task) => void;
+  onEdit: (t: Task, title: string | null) => void;
+  editing: boolean;
+  onOpen?: (t: Task) => void;
+  children?: React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: editing });
+  const [val, setVal] = useState(task.title);
+  useEffect(() => setVal(task.title), [task.title, editing]);
+  const cls =
+    'pc pc-' + kind +
+    (task.recurrence_id ? ' is-rout' : '') +
+    (task.done_at ? ' is-done' : '') +
+    (picked ? ' is-picked' : '') +
+    (isDragging ? ' is-ghost' : '');
   return (
-    <div ref={setNodeRef} className={'week-item' + (task.done_at ? ' is-done' : '') + (isDragging ? ' is-ghost' : '')}>
-      <button type="button" className="week-item-text" onClick={() => onOpen(task)}>
-        {task.time_of_day && <span className="mono">{shortTime(task.time_of_day)} </span>}
-        {task.title}
-        {task.recurrence_id && <Icon name="repeat" size={12} label="Tekrarlayan" />}
-      </button>
-      <button type="button" className="grip" aria-label="Taşı" {...listeners} {...attributes}>
-        <Icon name="grip" size={16} />
-      </button>
+    <div
+      ref={setNodeRef}
+      className={cls}
+      {...listeners}
+      {...attributes}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button,input')) return;
+        if (e.detail === 2) return onEdit(task, null);
+        onPick(task);
+      }}
+    >
+      <div className="pc-main">
+        {editing ? (
+          <input
+            className="pc-edit"
+            autoFocus
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') onEdit(task, val);
+              if (e.key === 'Escape') onEdit(task, task.title);
+            }}
+            onBlur={() => onEdit(task, val)}
+            aria-label="Metni düzelt"
+          />
+        ) : (
+          <span className="pc-title">
+            {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
+            {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
+            {task.title}
+          </span>
+        )}
+        {onOpen && !editing && (
+          <button type="button" className="pc-x" aria-label="Ayrıntılar" title="Ayrıntılar" onClick={() => onOpen(task)}>
+            <Icon name="more" size={14} />
+          </button>
+        )}
+      </div>
+      {children}
     </div>
   );
 }
 
-function Zone({ id, children, className }: { id: string; children: React.ReactNode; className?: string }) {
+function DayCol({
+  day,
+  idx,
+  events,
+  tasks,
+  picking,
+  onTap,
+  render
+}: {
+  day: string;
+  idx: number;
+  events: WorkEvent[];
+  tasks: Task[];
+  picking: boolean;
+  onTap: (day: string) => void;
+  render: (t: Task) => React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'day:' + day });
+  const t0 = today();
+  const load = eventHours(events);
+  return (
+    <div
+      ref={setNodeRef}
+      className={'pday' + (day === t0 ? ' is-today' : '') + (day < t0 ? ' is-past' : '') + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
+      onClick={(e) => {
+        if (picking && !(e.target as HTMLElement).closest('.pc')) onTap(day);
+      }}
+    >
+      <div className="pday-head">
+        <b>{DAY_SHORT[idx]}</b>
+        <small>{parse(day).getDate()} {MONTHS[parse(day).getMonth()].slice(0, 3)}</small>
+        {load > 0 && <span className={'pday-load' + (load >= 4 ? ' is-full' : '')} title="Toplantı süresi">{fmtH(load)}</span>}
+      </div>
+      {events.length > 0 && <div className="plbl">Toplantılar</div>}
+      {events.map((e) => (
+        <div key={e.id} className="pmeet" title={[e.title, e.attendees].filter(Boolean).join('\n')}>
+          <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
+          <span className="ellipsis">{e.title}</span>
+        </div>
+      ))}
+      <div className="plbl">Yapılacaklar</div>
+      {tasks.map(render)}
+      <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
+    </div>
+  );
+}
+
+function WorldBtn({ name, count, open, picking, onClick }: { name: string; count: number; open: boolean; picking: boolean; onClick: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'world:' + name });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      className={'pworld' + (isOver ? ' is-over' : '') + (open ? ' is-open' : '') + (picking ? ' is-pickable' : '')}
+      aria-expanded={open}
+      onClick={onClick}
+    >
+      {name}
+      {count > 0 && <span className="pworld-n">{count}</span>}
+    </button>
+  );
+}
+
+function Panel({ id, title, hint, n, children }: { id: string; title: string; hint: string; n: number; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id });
-  return <div ref={setNodeRef} className={(className || '') + (isOver ? ' is-over' : '')}>{children}</div>;
+  return (
+    <section ref={setNodeRef} className={'ppanel' + (isOver ? ' is-over' : '')}>
+      <h2 className="ppanel-h">{title}<span className="ppanel-n">{n}</span></h2>
+      <p className="ppanel-d">{hint}</p>
+      <div className="ppanel-list">{children}</div>
+    </section>
+  );
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, update } = useStore();
-  const [start, setStart] = useState(mondayOf(today()));
-  const [dragging, setDragging] = useState<Task | null>(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } })
-  );
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const pool = tasks.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.done_at);
+  const { tasks, events, worlds, update, remove, addWorld } = useStore();
   const t0 = today();
-  const end = addDays(start, 6);
+  const [start, setStart] = useState(mondayOf(t0));
+  const [picked, setPicked] = useState<Pick>(null);
+  const [dragging, setDragging] = useState<Task | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [openWorld, setOpenWorld] = useState<string | null>(null);
+  const [changeId, setChangeId] = useState<string | null>(null);
+  const [newWorld, setNewWorld] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastT = useRef<number>();
+  const say = (m: string) => {
+    setToast(m);
+    window.clearTimeout(toastT.current);
+    toastT.current = window.setTimeout(() => setToast(null), 2300);
+  };
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 7 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } })
+  );
+
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const end = days[6];
   const s = parse(start), e = parse(end);
   const range = s.getMonth() === e.getMonth()
     ? `${s.getDate()} – ${e.getDate()} ${MONTHS[e.getMonth()]}`
     : `${s.getDate()} ${MONTHS[s.getMonth()]} – ${e.getDate()} ${MONTHS[e.getMonth()]}`;
 
-  const onEnd = (ev: DragEndEvent) => {
-    setDragging(null);
-    const id = String(ev.active.id);
-    const target = ev.over?.id ? String(ev.over.id) : null;
-    if (!target) return;
-    if (target === 'pool') update(id, { bucket: 'plan', scheduled_date: null });
-    else update(id, { bucket: 'plan', scheduled_date: target });
+  const open = tasks.filter((t) => !t.done_at);
+  const inbox = open.filter((t) => (t.bucket === 'inbox' && !t.needs_review) || (t.bucket === 'plan' && !t.scheduled_date && !t.area));
+  const review = open.filter((t) => t.needs_review);
+  const forgotten = open.filter((t) => t.bucket === 'someday' && ageDays(t) >= FORGOTTEN_DAYS);
+  const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || t.bucket === 'someday'));
+  const weekEvents = days.map((d) => eventsOn(events, d));
+  const dayTasks = (d: string) =>
+    tasks
+      .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
+      .sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
+
+  // Hafta özeti: takvim ve listelerden hesaplanır (Claude'un yorumlu özeti sonraki adımda).
+  const summary = useMemo(() => {
+    const hours = weekEvents.map(eventHours);
+    const total = weekEvents.reduce((n, x) => n + x.length, 0);
+    const busiest = hours.reduce((bi, h, i) => (h > hours[bi] ? i : bi), 0);
+    const freeEvenings = days
+      .map((d, i) => ({ d, i }))
+      .filter(({ d, i }) => d >= t0 && i < 5)
+      .filter(({ d, i }) => {
+        const lateMeet = weekEvents[i].some((ev) => !ev.all_day && new Date(ev.ends_at || ev.starts_at).getHours() >= 18);
+        const lateTask = dayTasks(d).some((t) => (t.time_of_day || '') >= '18');
+        return !lateMeet && !lateTask;
+      })
+      .map(({ i }) => DAY_LONG[i].toLocaleLowerCase('tr'));
+    return { total, busiest: hours[busiest] > 0 ? { name: DAY_LONG[busiest].toLocaleLowerCase('tr'), h: hours[busiest] } : null, freeEvenings };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, tasks, start]);
+
+  // Son 14 günde biten işler, dünyaya göre
+  const balance = useMemo(() => {
+    const since = addDays(t0, -14);
+    const counts = new Map<string, number>();
+    for (const t of tasks) {
+      if (!t.done_at || iso(new Date(t.done_at)) < since) continue;
+      const k = t.area || 'Dünyasız';
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const max = Math.max(1, ...rows.map((r) => r[1]));
+    return { rows, max };
+  }, [tasks, t0]);
+
+  const find = (id: string) => tasks.find((t) => t.id === id);
+
+  const toDay = (id: string, day: string) => {
+    const t = find(id);
+    if (!t) return;
+    update(id, { bucket: 'plan', scheduled_date: day, needs_review: false });
+    setPicked(null);
+    say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
+  };
+  const toWorld = (id: string, w: string) => {
+    const t = find(id);
+    if (!t) return;
+    const keepSomeday = t.bucket === 'someday';
+    update(id, { area: w, bucket: keepSomeday ? 'someday' : 'plan', scheduled_date: null, needs_review: false });
+    setPicked(null);
+    say(`“${t.title}” → ${w}`);
+  };
+  const toInbox = (id: string) => {
+    const t = find(id);
+    if (!t) return;
+    // Günden geri: dünyası varsa dünyaya, yoksa Inbox'a döner
+    update(id, t.area ? { scheduled_date: null } : { bucket: 'inbox', scheduled_date: null });
+    say(t.area ? `${t.area} dünyasına döndü` : "Inbox'a döndü");
   };
 
+  const onDragEnd = (ev: DragEndEvent) => {
+    setDragging(null);
+    const id = String(ev.active.id);
+    const over = ev.over ? String(ev.over.id) : null;
+    if (!over) return;
+    if (over.startsWith('day:')) toDay(id, over.slice(4));
+    else if (over.startsWith('world:')) toWorld(id, over.slice(6));
+    else if (over === 'panel:inbox') toInbox(id);
+  };
+
+  const onPick = (t: Task) => {
+    if (t.done_at) return;
+    setPicked((p) => (p?.id === t.id ? null : { id: t.id, title: t.title }));
+  };
+  const onEdit = (t: Task, title: string | null) => {
+    if (title === null) {
+      setPicked(null);
+      return setEditId(t.id);
+    }
+    setEditId(null);
+    const v = title.trim();
+    if (v && v !== t.title) update(t.id, { title: v });
+  };
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setPicked(null);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
+  const card = (t: Task, kind: 'day' | 'mini' | 'card', extra?: React.ReactNode) => (
+    <Card
+      key={t.id}
+      task={t}
+      kind={kind}
+      picked={picked?.id === t.id}
+      onPick={onPick}
+      onEdit={onEdit}
+      editing={editId === t.id}
+      onOpen={onOpen}
+    >
+      {kind === 'day' && !t.recurrence_id && !t.done_at && (
+        <button type="button" className="pc-back" aria-label="Günden çıkar" title="Günden çıkar" onClick={() => toInbox(t.id)}>
+          <Icon name="close" size={13} />
+        </button>
+      )}
+      {extra}
+    </Card>
+  );
+
+  const worldChips = (t: Task) => (
+    <div className="pchips">
+      {worlds.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          className="pchip-btn"
+          onClick={() => {
+            update(t.id, { area: w.name, needs_review: false, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket });
+            setChangeId(null);
+            say(`${w.name} dünyasına taşındı`);
+          }}
+        >
+          {w.name}
+        </button>
+      ))}
+    </div>
+  );
+
+  const worldTasks = openWorld ? worldPool(openWorld) : [];
+
   return (
-    <section className="screen screen-wide">
-      <header className="screen-head">
-        <div className="row-between">
-          <div className="eyebrow">{range.toLocaleUpperCase('tr')}</div>
-          <div className="row-gap">
-            <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setStart(addDays(start, -7))}><Icon name="left" /></button>
-            <button type="button" className="icon-btn" aria-label="Sonraki hafta" onClick={() => setStart(addDays(start, 7))}><Icon name="right" /></button>
-          </div>
+    <section className="screen screen-wide plan">
+      <header className="plan-top">
+        <h1 className="h1">Haftalık Planlama</h1>
+        <div className="row-gap">
+          <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setStart(addDays(start, -7))}><Icon name="left" /></button>
+          <b className="plan-range">{range}</b>
+          <button type="button" className="icon-btn" aria-label="Sonraki hafta" onClick={() => setStart(addDays(start, 7))}><Icon name="right" /></button>
+          {start !== mondayOf(t0) && <button type="button" className="text-btn" onClick={() => setStart(mondayOf(t0))}>Bu hafta</button>}
         </div>
-        <h1 className="h1">{start === mondayOf(t0) ? 'Bu hafta' : 'Hafta'}</h1>
-        <p className="muted small">Sağdaki tutamaktan tut ve sürükle: başka güne ya da havuza.</p>
       </header>
 
-      <DndContext sensors={sensors} onDragStart={(ev) => setDragging(tasks.find((t) => t.id === ev.active.id) || null)} onDragEnd={onEnd} onDragCancel={() => setDragging(null)}>
-        <Zone id="pool" className="card card-sand pool">
-          <div className="section-head"><h2 className="h3">Havuz · güne atanmamış</h2><span className="mono muted">{pool.length}</span></div>
-          <div className="pool-items">
-            {pool.length === 0 && <span className="muted small">Boş. Yakala'da "Bu hafta" seçince buraya düşer.</span>}
-            {pool.map((t) => <Item key={t.id} task={t} onOpen={onOpen} />)}
-          </div>
-        </Zone>
-
-        <div className="week">
-          {days.map((d, i) => {
-            const items = tasks
-              .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
-              .sort((a, b) => (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
-            const dayEvents = eventsOn(events, d);
-            return (
-              <Zone key={d} id={d} className={'day' + (d === t0 ? ' is-today' : '') + (d < t0 ? ' is-past' : '')}>
-                <div className="day-label">
-                  <span className="small">{DAY_SHORT[i]}</span>
-                  <span className="day-num">{parse(d).getDate()}</span>
-                </div>
-                <div className="day-items">
-                  {dayEvents.map((e) => <WeekEvent key={e.id} event={e} />)}
-                  {items.length === 0 && dayEvents.length === 0 && <span className="muted small">Boş gün</span>}
-                  {items.map((t) => <Item key={t.id} task={t} onOpen={onOpen} />)}
-                </div>
-              </Zone>
-            );
-          })}
+      <div className="plan-brief">
+        <div className="pbox">
+          <h2 className="pbox-h">Hafta özeti</h2>
+          <ul className="pbox-list">
+            <li>{summary.total > 0 ? <><b>{summary.total}</b> iş toplantısı var.{summary.busiest && <> En yoğun gün <b>{summary.busiest.name}</b> ({fmtH(summary.busiest.h)}).</>}</> : 'Bu hafta takvimde iş toplantısı görünmüyor.'}</li>
+            {summary.freeEvenings.length > 0 && <li>Boş akşamlar: <b>{summary.freeEvenings.join(', ')}</b>.</li>}
+            <li>Inbox'ta <b>{inbox.length}</b> iş bekliyor{review.length > 0 && <>, <b>{review.length}</b> tanesi onayını bekliyor</>}.</li>
+            {forgotten.length > 0 && <li>Çekmecede <b>{forgotten.length}</b> iş 60 günü geçti.</li>}
+          </ul>
         </div>
-        <DragOverlay>{dragging ? <div className="week-item is-lifted"><span className="week-item-text">{dragging.title}</span></div> : null}</DragOverlay>
+        <div className="pbox">
+          <h2 className="pbox-h">Son 2 hafta, biten işler</h2>
+          {balance.rows.length === 0 && <p className="muted small">Henüz biten iş yok.</p>}
+          {balance.rows.map(([name, n]) => (
+            <div key={name} className="pbar">
+              <span className="ellipsis">{name}</span>
+              <span className="pbar-tr"><i style={{ width: `${(n / balance.max) * 100}%` }} /></span>
+              <span className="pbar-v">{n}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collide}
+        onDragStart={(ev) => {
+          setPicked(null);
+          setDragging(find(String(ev.active.id)) || null);
+        }}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setDragging(null)}
+      >
+        <div className={'pworlds' + (dragging || picked ? ' is-hot' : '')} aria-label="Dünyalar">
+          <span className="pworlds-l">Dünyaya at</span>
+          {worlds.map((w) => (
+            <WorldBtn
+              key={w.id}
+              name={w.name}
+              count={worldPool(w.name).length}
+              open={openWorld === w.name}
+              picking={!!picked}
+              onClick={() => (picked ? toWorld(picked.id, w.name) : setOpenWorld(openWorld === w.name ? null : w.name))}
+            />
+          ))}
+          {newWorld === null ? (
+            <button type="button" className="pworld pworld-new" onClick={() => setNewWorld('')}><Icon name="plus" size={14} /> Yeni dünya</button>
+          ) : (
+            <form
+              className="pworld-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newWorld.trim()) addWorld(newWorld).then(() => say(`${newWorld.trim()} dünyası açıldı`));
+                setNewWorld(null);
+              }}
+            >
+              <input className="pc-edit" autoFocus placeholder="Dünya adı" value={newWorld} onChange={(e) => setNewWorld(e.target.value)} onBlur={() => !newWorld.trim() && setNewWorld(null)} />
+              <button className="btn btn-primary pbtn-sm">Ekle</button>
+            </form>
+          )}
+        </div>
+
+        {openWorld && (
+          <div className="pdrawer">
+            <div className="pdrawer-h">
+              <b>{openWorld}</b>
+              <small className="muted">{worldTasks.length} iş · haftaya sürükle</small>
+              <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setOpenWorld(null)}>Kapat</button>
+            </div>
+            {worldTasks.length === 0 && <p className="muted small">Bu dünyada bekleyen iş yok.</p>}
+            {(['plan', 'someday'] as const).map((b) => {
+              const list = worldTasks.filter((t) => t.bucket === b);
+              if (!list.length) return null;
+              return (
+                <div key={b}>
+                  <div className="plbl">{b === 'plan' ? 'Plan' : 'Çekmece'}</div>
+                  <div className="pgrid">{list.map((t) => card(t, 'mini'))}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="pweek-scroll">
+          <div className="pweek">
+            {days.map((d, i) => (
+              <DayCol
+                key={d}
+                day={d}
+                idx={i}
+                events={weekEvents[i]}
+                tasks={dayTasks(d)}
+                picking={!!picked}
+                onTap={(day) => picked && toDay(picked.id, day)}
+                render={(t) => card(t, 'day')}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="plower">
+          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint="Güne ya da yukarıdaki bir dünyaya sürükle. Çift tıkla, metni düzelt." n={inbox.length}>
+            {inbox.length === 0 && <div className="pempty">Hepsi tamam</div>}
+            {inbox.map((t) =>
+              card(
+                t,
+                'mini',
+                <>
+                  {t.bucket === 'plan' && <span className="pmeta">Bu hafta</span>}
+                  {t.claude_title && (
+                    <div className="pfix">
+                      <span>Claude: “{t.claude_title}”</span>
+                      <button type="button" onClick={() => update(t.id, { title: t.claude_title!, claude_title: null })}>Kullan</button>
+                    </div>
+                  )}
+                </>
+              )
+            )}
+          </Panel>
+
+          <Panel id="panel:review" title="Onay bekleyenler" hint="Claude yerleştirdi ama emin olamadı." n={review.length}>
+            {review.length === 0 && <div className="pempty">Onay bekleyen yok</div>}
+            {review.map((t) =>
+              card(
+                t,
+                'card',
+                <>
+                  {t.area && <span className="pchip pchip-claude">Claude: {t.area}</span>}
+                  {changeId === t.id ? (
+                    worldChips(t)
+                  ) : (
+                    <div className="pacts">
+                      <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { needs_review: false }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
+                        <Icon name="check" size={14} /> Doğru
+                      </button>
+                      <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>
+                    </div>
+                  )}
+                </>
+              )
+            )}
+          </Panel>
+
+          <Panel id="panel:old" title="Çekmecede unutulanlar" hint="60 günü geçti. Haftaya mı alalım, silelim mi?" n={forgotten.length}>
+            {forgotten.length === 0 && <div className="pempty">Unutulan yok</div>}
+            {forgotten.map((t) =>
+              card(
+                t,
+                'card',
+                <>
+                  <div className="pmeta-row">
+                    {t.area && <span className="pchip">{t.area}</span>}
+                    <span className="pchip pchip-old">{ageDays(t)} gün</span>
+                  </div>
+                  <div className="pacts">
+                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { bucket: 'plan', scheduled_date: null }); say('Haftaya alındı'); }}>Haftaya al</button>
+                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { updated_at: new Date().toISOString() }); say('Çekmecede kaldı'); }}>Kalsın</button>
+                    <button type="button" className="btn btn-ghost pbtn-sm danger" onClick={() => { remove(t.id); say('Silindi'); }}>Sil</button>
+                  </div>
+                </>
+              )
+            )}
+          </Panel>
+        </div>
+
+        <DragOverlay>{dragging ? <div className="pc pc-lifted"><span className="pc-title">{dragging.title}</span></div> : null}</DragOverlay>
       </DndContext>
+
+      {picked && (
+        <div className="pickbar" role="status">
+          <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne ya da dünyaya dokun.</span>
+          <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
+        </div>
+      )}
+      {toast && <div className="ptoast" role="status">{toast}</div>}
     </section>
   );
 }

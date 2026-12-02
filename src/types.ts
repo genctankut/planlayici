@@ -16,6 +16,16 @@ export interface Task {
   recurrence_id: string | null;
   source: 'app' | 'notion' | 'claude' | 'shortcut';
   created_at: string;
+  updated_at?: string;
+  needs_review: boolean;
+  claude_title: string | null;
+}
+
+export interface World {
+  id: string;
+  name: string;
+  sort_order: number;
+  archived: boolean;
 }
 
 export interface Recurrence {
@@ -37,4 +47,5 @@ export interface WorkEvent {
   attendees: string | null;
 }
 
-export const AREAS = ['İş', 'Ev', 'Aile', 'Bold Union', 'Spor', 'Seyahat', 'Uygulamalar'];
+// İlk açılışta dünya yoksa bunlar eklenir (sonra uygulamadan yenisi açılabilir).
+export const DEFAULT_WORLDS = ['İş', 'Ev', 'Aile', 'Araba', 'Bold Union', 'Seyahat', 'Spor', 'Alışveriş', 'Uygulamalar', 'Stil', 'Instagram'];

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
-import type { Bucket, Recurrence, Task, WorkEvent } from './types';
+import type { Bucket, Recurrence, Task, WorkEvent, World } from './types';
+import { DEFAULT_WORLDS } from './types';
 import { addDays, iso, parse, today } from './dates';
 import { datesToGenerate } from './recurrence';
 
@@ -24,6 +25,8 @@ interface Store {
   tasks: Task[];
   recurrences: Recurrence[];
   events: WorkEvent[];
+  worlds: World[];
+  addWorld: (name: string) => Promise<void>;
   settings: Settings;
   loading: boolean;
   error: string | null;
@@ -49,6 +52,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [recurrences, setRecurrences] = useState<Recurrence[]>([]);
   const [events, setEvents] = useState<WorkEvent[]>([]);
+  const [worlds, setWorlds] = useState<World[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,16 +82,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setError(null);
     const since = addDays(today(), -14);
-    const [rec, set, ev] = await Promise.all([
+    const [rec, set, ev, wl] = await Promise.all([
       supabase.from('plan_recurrences').select('*').order('created_at'),
       supabase.from('plan_settings').select('*').maybeSingle(),
       supabase
         .from('plan_events')
         .select('id,title,starts_at,ends_at,all_day,attendees')
         .gte('starts_at', parse(addDays(today(), -14)).toISOString())
-        .order('starts_at')
+        .order('starts_at'),
+      supabase.from('plan_worlds').select('id,name,sort_order,archived').order('sort_order')
     ]);
     setEvents((ev.data || []) as WorkEvent[]);
+    let ws = (wl.data || []) as World[];
+    if (!wl.error && ws.length === 0) {
+      const seeded = await supabase
+        .from('plan_worlds')
+        .insert(DEFAULT_WORLDS.map((name, i) => ({ name, sort_order: i })))
+        .select('id,name,sort_order,archived');
+      ws = (seeded.data || []) as World[];
+    }
+    setWorlds(ws.filter((w) => !w.archived));
     if (rec.error) {
       setError(rec.error.message);
       setLoading(false);
@@ -168,9 +182,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [reload]
   );
 
+  const addWorld = useCallback(async (name: string) => {
+    const n = name.trim();
+    if (!n) return;
+    const { data, error } = await supabase
+      .from('plan_worlds')
+      .insert({ name: n, sort_order: Date.now() / 1e9 })
+      .select('id,name,sort_order,archived')
+      .single();
+    if (error) return setError(error.message);
+    setWorlds((ws) => [...ws, data as World]);
+  }, []);
+
   const value = useMemo(
-    () => ({ tasks, recurrences, events, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload }),
-    [tasks, recurrences, events, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload]
+    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload }),
+    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
