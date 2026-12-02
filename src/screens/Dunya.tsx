@@ -2,138 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
+import { KIND_LABEL, PageCard, PageSheet, QuickAdd, type Folder, type Kind, type Page } from '../components/Pages';
 import { daysBetween, iso, MONTHS, parse, today, DAY_SHORT } from '../dates';
 import { describe, weeklyRule } from '../recurrence';
-import type { Task, World } from '../types';
+import type { Project, Task, World } from '../types';
+import { Proje } from './Proje';
 
 // Dünya ekranı: solda dünyalar ve klasörleri, sağda seçili dünyanın Kaynak / Plan / Çekmece sekmeleri.
 
-type Kind = 'note' | 'checklist' | 'table' | 'link';
-interface Folder { id: string; world_id: string; name: string; is_archive: boolean; sort_order: number }
-interface Item { t: string; done?: boolean; v?: string }
-interface Page {
-  id: string; world_id: string; folder_id: string | null; title: string; kind: Kind;
-  body: string | null; url: string | null; items: Item[]; pinned: boolean; created_at: string; updated_at: string;
-}
-
 const DEFAULT_FOLDERS = ['Bilgiler', 'Notlar', 'Linkler', 'Belgeler'];
-const KIND_LABEL: Record<Kind, string> = { note: 'Not', checklist: 'Checklist', table: 'Tablo', link: 'Link' };
 const MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 type Tab = 'kaynak' | 'plan' | 'cekmece';
 
 const age = (t: Task) => daysBetween(iso(new Date([t.created_at, t.updated_at].filter(Boolean).sort().pop()!)), today());
-
-function PageBody({ p }: { p: Page }) {
-  if (p.kind === 'checklist') {
-    const open = p.items.filter((i) => !i.done).length;
-    return (
-      <div className="wpg-cl">
-        {p.items.slice(0, 5).map((i, k) => <div key={k} className={i.done ? 'is-done' : ''}><span className="wpg-box">{i.done && <Icon name="check" size={10} />}</span>{i.t}</div>)}
-        {p.items.length > 5 && <small className="muted">+{p.items.length - 5} madde · {open} açık</small>}
-      </div>
-    );
-  }
-  if (p.kind === 'table') {
-    return (
-      <table className="wtbl"><tbody>
-        {p.items.slice(0, 5).map((i, k) => <tr key={k}><td>{i.t}</td><td>{i.v}</td></tr>)}
-      </tbody></table>
-    );
-  }
-  if (p.kind === 'link') {
-    return (
-      <div className="wpg-link">
-        {p.url && <a href={p.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="ellipsis">{p.url.replace(/^https?:\/\//, '')}</a>}
-        {p.body && <span className="muted small">{p.body}</span>}
-      </div>
-    );
-  }
-  return <div className="wpg-note">{p.body}</div>;
-}
-
-function PageSheet({ page, folders, onSave, onDelete, onClose }: {
-  page: Page; folders: Folder[]; onSave: (p: Page) => void; onDelete: (p: Page) => void; onClose: () => void;
-}) {
-  const [p, setP] = useState<Page>(page);
-  const set = (patch: Partial<Page>) => setP((x) => ({ ...x, ...patch }));
-  const setItem = (k: number, patch: Partial<Item>) => set({ items: p.items.map((i, j) => (j === k ? { ...i, ...patch } : i)) });
-  const [newItem, setNewItem] = useState('');
-  const addItem = () => {
-    if (!newItem.trim()) return;
-    set({ items: [...p.items, p.kind === 'table' ? { t: newItem.trim(), v: '' } : { t: newItem.trim(), done: false }] });
-    setNewItem('');
-  };
-  return (
-    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && (onSave(p), onClose())}>
-      <div className="sheet wsheet" role="dialog" aria-label="Sayfa">
-        <div className="sheet-head">
-          <span className="pchip">{KIND_LABEL[p.kind]}</span>
-          <div className="row-gap">
-            <button type="button" className={'icon-btn' + (p.pinned ? ' is-on' : '')} aria-pressed={p.pinned} aria-label="Sabitle" title="Sabitle" onClick={() => set({ pinned: !p.pinned })}><Icon name="pin" size={18} /></button>
-            <button type="button" className="icon-btn" aria-label="Sil" title="Sil" onClick={() => onDelete(p)}><Icon name="trash" size={18} /></button>
-            <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => { onSave(p); onClose(); }}><Icon name="close" /></button>
-          </div>
-        </div>
-        <input className="field wsheet-title" value={p.title} onChange={(e) => set({ title: e.target.value })} aria-label="Başlık" placeholder="Başlık" />
-        <label className="row-field"><span className="label">Klasör</span>
-          <select className="field" value={p.folder_id || ''} onChange={(e) => set({ folder_id: e.target.value || null })}>
-            <option value="">Klasörsüz</option>
-            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-        </label>
-        {p.kind === 'link' && (
-          <label className="row-field"><span className="label">Adres</span>
-            <input className="field" inputMode="url" value={p.url || ''} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" />
-          </label>
-        )}
-        {(p.kind === 'note' || p.kind === 'link') && (
-          <textarea className="field" rows={p.kind === 'note' ? 8 : 3} value={p.body || ''} onChange={(e) => set({ body: e.target.value })} placeholder={p.kind === 'note' ? 'Yaz…' : 'Kısa not'} aria-label="Metin" />
-        )}
-        {p.kind === 'checklist' && (
-          <div className="wcl-edit">
-            {p.items.map((i, k) => (
-              <div key={k} className="wcl-row">
-                <button type="button" className="checkbox" aria-pressed={!!i.done} aria-label="İşaretle" onClick={() => setItem(k, { done: !i.done })} style={i.done ? { background: 'var(--coffee)', borderColor: 'var(--coffee)' } : undefined}>{i.done && <Icon name="check" size={13} />}</button>
-                <input className="field" value={i.t} onChange={(e) => setItem(k, { t: e.target.value })} aria-label="Madde" />
-                <button type="button" className="icon-btn" aria-label="Maddeyi sil" onClick={() => set({ items: p.items.filter((_, j) => j !== k) })}><Icon name="close" size={16} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-        {p.kind === 'table' && (
-          <div className="wcl-edit">
-            {p.items.map((i, k) => (
-              <div key={k} className="wcl-row">
-                <input className="field" value={i.t} onChange={(e) => setItem(k, { t: e.target.value })} aria-label="Ad" />
-                <input className="field" value={i.v || ''} onChange={(e) => setItem(k, { v: e.target.value })} aria-label="Değer" placeholder="Değer" />
-                <button type="button" className="icon-btn" aria-label="Satırı sil" onClick={() => set({ items: p.items.filter((_, j) => j !== k) })}><Icon name="close" size={16} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-        {(p.kind === 'checklist' || p.kind === 'table') && (
-          <form className="row-gap" onSubmit={(e) => { e.preventDefault(); addItem(); }}>
-            <input className="field" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder={p.kind === 'table' ? '+ Satır (ör. Km)' : '+ Madde ekle'} />
-            <button className="btn btn-ghost" disabled={!newItem.trim()}>Ekle</button>
-          </form>
-        )}
-        <button type="button" className="btn btn-primary" onClick={() => { onSave(p); onClose(); }}>Kaydet</button>
-      </div>
-    </div>
-  );
-}
-
-function QuickAdd({ placeholder, onAdd, withDate }: { placeholder: string; onAdd: (t: string, d: string | null) => void; withDate?: boolean }) {
-  const [v, setV] = useState('');
-  const [d, setD] = useState('');
-  return (
-    <form className="wquick" onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; onAdd(v.trim(), d || null); setV(''); setD(''); }}>
-      <input className="baddrow-in" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
-      {withDate && <input type="date" className="field wquick-date" value={d} onChange={(e) => setD(e.target.value)} aria-label="Tarih" />}
-      <button className="btn btn-ghost bbtn-sm" disabled={!v.trim()}>Ekle</button>
-    </form>
-  );
-}
 
 export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence } = useStore();
@@ -141,6 +22,9 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
   const [fold, setFold] = useState<string>(''); // '' = ana sayfa
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [pid, setPid] = useState<string | null>(null);
+  const [newProject, setNewProject] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('kaynak');
   const [folders, setFolders] = useState<Folder[]>([]);
   const [pages, setPages] = useState<Page[]>([]);
@@ -156,10 +40,12 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
 
   const load = useCallback(async (w: World) => {
     setErr(null);
-    const [f, p] = await Promise.all([
+    const [f, p, pr] = await Promise.all([
       supabase.from('plan_folders').select('*').eq('world_id', w.id).order('sort_order'),
-      supabase.from('plan_pages').select('*').eq('world_id', w.id).order('updated_at', { ascending: false })
+      supabase.from('plan_pages').select('*').eq('world_id', w.id).is('project_id', null).order('updated_at', { ascending: false }),
+      supabase.from('plan_projects').select('*').eq('world_id', w.id).eq('archived', false).order('created_at')
     ]);
+    setProjects((pr.data || []) as Project[]);
     if (f.error || p.error) return setErr((f.error || p.error)!.message);
     let fs = (f.data || []) as Folder[];
     if (fs.length === 0) {
@@ -178,7 +64,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const review = open.filter((t) => t.needs_review);
   const planDated = open.filter((t) => t.bucket === 'plan' && t.scheduled_date && !t.recurrence_id).sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!));
   const planLoose = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.needs_review);
-  const drawer = open.filter((t) => t.bucket === 'someday' && !t.needs_review).sort((a, b) => age(b) - age(a));
+  const drawer = open.filter((t) => t.bucket === 'someday' && !t.needs_review && !t.project_id).sort((a, b) => age(b) - age(a));
   const routines = recurrences.filter((r) => world && r.area === world.name);
   const archive = folders.find((f) => f.is_archive);
   const visiblePages = pages.filter((p) => !archive || p.folder_id !== archive.id);
@@ -198,6 +84,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     });
   }, [planDated]);
 
+  const project = projects.find((x) => x.id === pid) || null;
   if (!world) return <section className="screen"><p className="muted">Dünyalar yükleniyor…</p></section>;
 
   const newPage = async (kind: Kind) => {
@@ -230,26 +117,14 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     setFolders((fs) => [...fs, data as Folder].sort((a, b) => a.sort_order - b.sort_order));
   };
 
-  const pageCard = (p: Page) => (
-    <div key={p.id} className="wpg" role="button" tabIndex={0} onClick={() => setEdit(p)} onKeyDown={(e) => e.key === 'Enter' && setEdit(p)}>
-      <h3 className="wpg-h">
-        {p.pinned && <Icon name="pin" size={13} />}
-        <span className="ellipsis">{p.title}</span>
-        <span className="wpg-ty">{KIND_LABEL[p.kind]}</span>
-      </h3>
-      {p.kind === 'checklist' ? (
-        <div className="wpg-cl" onClick={(e) => e.stopPropagation()}>
-          {p.items.slice(0, 6).map((i, k) => (
-            <button key={k} type="button" className={'wpg-cli' + (i.done ? ' is-done' : '')} onClick={() => toggleCheck(p, k)}>
-              <span className="wpg-box">{i.done && <Icon name="check" size={10} />}</span>{i.t}
-            </button>
-          ))}
-          {p.items.length === 0 && <small className="muted">Boş liste</small>}
-          {p.items.length > 6 && <small className="muted">+{p.items.length - 6} madde</small>}
-        </div>
-      ) : <PageBody p={p} />}
-    </div>
-  );
+  const addProject = async (name: string) => {
+    const { data, error } = await supabase.from('plan_projects').insert({ world_id: world.id, name }).select().single();
+    if (error) return setErr(error.message);
+    setProjects((ps) => [...ps, data as Project]);
+    setPid((data as Project).id);
+  };
+
+  const pageCard = (p: Page) => <PageCard key={p.id} p={p} onOpen={setEdit} onToggle={toggleCheck} />;
 
   const folderObj = folders.find((f) => f.id === fold);
   const statusLines: string[] = [];
@@ -275,7 +150,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
                 onClick={() => {
                   if (on) setOpenSide(!openSide);
                   else { setWid(w.id); setOpenSide(true); }
-                  setFold(''); setTab('kaynak');
+                  setFold(''); setTab('kaynak'); setPid(null);
                 }}
               >
                 {on && <Icon name={openSide ? 'down' : 'right'} size={14} />}
@@ -284,12 +159,24 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               </button>
               {on && openSide && (
                 <div className="wsub">
-                  <button type="button" className={fold === '' && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(''); setTab('kaynak'); }}><Icon name="home" size={14} /> Ana sayfa</button>
+                  <button type="button" className={fold === '' && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(''); setTab('kaynak'); setPid(null); }}><Icon name="home" size={14} /> Ana sayfa</button>
                   {folders.map((f) => (
-                    <button key={f.id} type="button" className={fold === f.id && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(f.id); setTab('kaynak'); }}>
+                    <button key={f.id} type="button" className={fold === f.id && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(f.id); setTab('kaynak'); setPid(null); }}>
                       <Icon name={f.is_archive ? 'archive' : 'folder'} size={14} /> {f.name}
                     </button>
                   ))}
+                  {projects.map((pr) => (
+                    <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => setPid(pr.id)}>
+                      <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span> <small className="wsub-tag">proje</small>
+                    </button>
+                  ))}
+                  {newProject === null ? (
+                    <button type="button" className="wsub-add" onClick={() => setNewProject('')}><Icon name="plus" size={14} /> Proje</button>
+                  ) : (
+                    <form onSubmit={(e) => { e.preventDefault(); if (newProject.trim()) addProject(newProject.trim()); setNewProject(null); }}>
+                      <input className="pc-edit" autoFocus value={newProject} placeholder="Proje adı" onChange={(e) => setNewProject(e.target.value)} onBlur={() => !newProject.trim() && setNewProject(null)} />
+                    </form>
+                  )}
                   {newFolder === null ? (
                     <button type="button" className="wsub-add" onClick={() => setNewFolder('')}><Icon name="plus" size={14} /> Klasör</button>
                   ) : (
@@ -311,6 +198,9 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
         )}
       </nav>
 
+      {project ? (
+        <Proje key={project.id} world={world} project={project} onOpen={onOpen} onChange={(np) => setProjects((ps) => ps.map((x) => (x.id === np.id ? np : x)))} onBack={() => setPid(null)} />
+      ) : (
       <main className="wmain">
         <h1 className="h1">{world.name}</h1>
 
@@ -333,6 +223,9 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               <button type="button" className={'pill pill-sm' + (fold === '' ? ' is-on' : '')} onClick={() => setFold('')}>Ana sayfa</button>
               {folders.map((f) => (
                 <button key={f.id} type="button" className={'pill pill-sm' + (fold === f.id ? ' is-on' : '')} onClick={() => setFold(f.id)}>{f.name}</button>
+              ))}
+              {projects.map((pr) => (
+                <button key={pr.id} type="button" className="pill pill-sm" onClick={() => setPid(pr.id)}><Icon name="project" size={13} /> {pr.name}</button>
               ))}
             </div>
             {fold === '' ? (
@@ -461,6 +354,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
           </section>
         )}
       </main>
+      )}
 
       {edit && (
         <PageSheet

@@ -1,4 +1,4 @@
-export type Bucket = 'inbox' | 'plan' | 'waiting' | 'someday';
+export type Bucket = 'inbox' | 'plan' | 'waiting' | 'someday' | 'project';
 
 export interface Task {
   id: string;
@@ -19,6 +19,18 @@ export interface Task {
   updated_at?: string;
   needs_review: boolean;
   claude_title: string | null;
+  project_id?: string | null;
+  project_stage?: 'todo' | 'doing';
+  due_date?: string | null;
+}
+
+export interface Project {
+  id: string;
+  world_id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  archived: boolean;
 }
 
 export interface World {

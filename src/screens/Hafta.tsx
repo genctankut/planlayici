@@ -227,8 +227,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const open = tasks.filter((t) => !t.done_at);
   const inbox = open.filter((t) => (t.bucket === 'inbox' && !t.needs_review) || (t.bucket === 'plan' && !t.scheduled_date && !t.area));
   const review = open.filter((t) => t.needs_review);
-  const forgotten = open.filter((t) => t.bucket === 'someday' && ageDays(t) >= FORGOTTEN_DAYS);
-  const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || t.bucket === 'someday'));
+  const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
+  const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
   const weekEvents = days.map((d) => eventsOn(events, d));
   const dayTasks = (d: string) =>
     tasks
