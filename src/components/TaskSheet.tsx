@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { Bucket, Task } from '../types';
-import { AREAS } from '../types';
 import { useStore } from '../store';
 import { addDays, today, DAY_SHORT } from '../dates';
 import { weeklyRule } from '../recurrence';
@@ -40,7 +39,7 @@ const DESTS: [Dest, string][] = [
 ];
 
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
-  const { update, remove, addRecurrence } = useStore();
+  const { update, remove, addRecurrence, worlds } = useStore();
   const [title, setTitle] = useState('');
   const [repeatDays, setRepeatDays] = useState<number[]>([]);
   const [showRepeat, setShowRepeat] = useState(false);
@@ -106,9 +105,9 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           </label>
         )}
 
-        <div className="label">Alan</div>
+        <div className="label">Dünya</div>
         <div className="chips">
-          {AREAS.map((a) => (
+          {worlds.map(({ name: a }) => (
             <button key={a} type="button" className={'pill pill-sm' + (task.area === a ? ' is-on' : '')} onClick={() => update(task.id, { area: task.area === a ? null : a })}>
               {a}
             </button>
