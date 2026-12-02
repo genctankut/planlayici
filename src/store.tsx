@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
-import type { Bucket, Recurrence, Task } from './types';
-import { addDays, iso, today } from './dates';
+import type { Bucket, Recurrence, Task, WorkEvent } from './types';
+import { addDays, iso, parse, today } from './dates';
 import { datesToGenerate } from './recurrence';
 
 export interface Settings {
@@ -23,6 +23,7 @@ export interface NewTask {
 interface Store {
   tasks: Task[];
   recurrences: Recurrence[];
+  events: WorkEvent[];
   settings: Settings;
   loading: boolean;
   error: string | null;
@@ -47,6 +48,7 @@ const HORIZON = 13; // tekrarlayanlar 2 hafta ileriye üretilir
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [recurrences, setRecurrences] = useState<Recurrence[]>([]);
+  const [events, setEvents] = useState<WorkEvent[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -76,10 +78,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setError(null);
     const since = addDays(today(), -14);
-    const [rec, set] = await Promise.all([
+    const [rec, set, ev] = await Promise.all([
       supabase.from('plan_recurrences').select('*').order('created_at'),
-      supabase.from('plan_settings').select('*').maybeSingle()
+      supabase.from('plan_settings').select('*').maybeSingle(),
+      supabase
+        .from('plan_events')
+        .select('id,title,starts_at,ends_at,all_day,attendees')
+        .gte('starts_at', parse(addDays(today(), -14)).toISOString())
+        .order('starts_at')
     ]);
+    setEvents((ev.data || []) as WorkEvent[]);
     if (rec.error) {
       setError(rec.error.message);
       setLoading(false);
@@ -161,8 +169,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ tasks, recurrences, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload }),
-    [tasks, recurrences, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload]
+    () => ({ tasks, recurrences, events, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload }),
+    [tasks, recurrences, events, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -176,4 +184,9 @@ export function todayTasks(tasks: Task[]): Task[] {
       x.scheduled_date != null &&
       (x.done_at ? iso(new Date(x.done_at)) === t || x.scheduled_date === t : x.scheduled_date <= t)
   );
+}
+
+// Bir güne düşen iş etkinlikleri (yerel gün)
+export function eventsOn(events: WorkEvent[], day: string): WorkEvent[] {
+  return events.filter((e) => iso(new Date(e.starts_at)) === day);
 }

@@ -1,11 +1,13 @@
-import { todayTasks, useStore } from '../store';
+import { eventsOn, todayTasks, useStore } from '../store';
+import { EventRow } from '../components/EventRow';
 import { longDate, today } from '../dates';
 import { TaskRow, WaitChip } from '../components/TaskRow';
 import { WeatherChip } from '../components/WeatherChip';
 import type { Task } from '../types';
 
 export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawer: () => void }) {
-  const { tasks, loading } = useStore();
+  const { tasks, events, loading } = useStore();
+  const todayEvents = eventsOn(events, today());
   const list = todayTasks(tasks).sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
   const done = list.filter((t) => t.done_at).length;
   const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).sort((a, b) => (a.waiting_since || '').localeCompare(b.waiting_since || ''));
@@ -22,6 +24,13 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         <span className="mono muted">{done}/{list.length}</span>
       </header>
       <WeatherChip />
+
+      {todayEvents.length > 0 && (
+        <div className="events">
+          <div className="events-head">İş takvimi</div>
+          {todayEvents.map((e) => <EventRow key={e.id} event={e} />)}
+        </div>
+      )}
 
       <div className="list">
         {loading && <p className="muted">Yükleniyor…</p>}

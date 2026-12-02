@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { todayTasks, useStore } from '../store';
+import { eventsOn, todayTasks, useStore } from '../store';
+import { EventRow } from '../components/EventRow';
+import { today } from '../dates';
 import { TaskRow, WaitChip } from '../components/TaskRow';
 import { WeatherChip } from '../components/WeatherChip';
 import { CalendarPanel } from '../components/CalendarPanel';
@@ -7,7 +9,8 @@ import { buildTask } from '../capture';
 import type { Task } from '../types';
 
 export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, add } = useStore();
+  const { tasks, events, add } = useStore();
+  const todayEvents = eventsOn(events, today());
   const [note, setNote] = useState('');
   const list = todayTasks(tasks).sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
   const done = list.filter((t) => t.done_at).length;
@@ -30,6 +33,12 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
           <span className="mono muted">{done}/{list.length}</span>
         </div>
         <WeatherChip />
+        {todayEvents.length > 0 && (
+          <div className="events">
+            <div className="events-head">İş takvimi</div>
+            {todayEvents.map((e) => <EventRow key={e.id} event={e} />)}
+          </div>
+        )}
         <div className="list">
           {list.length === 0 && <p className="empty">Bugün için iş yok.</p>}
           {list.map((t) => <TaskRow key={t.id} task={t} onOpen={onOpen} />)}
