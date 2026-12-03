@@ -11,6 +11,7 @@ import { Dunya } from './screens/Dunya';
 import { DesktopToday } from './screens/Desktop';
 import { TaskSheet } from './components/TaskSheet';
 import { Icon } from './components/Icon';
+import { ClaudeKeyBox } from './components/ClaudeKey';
 import { longDate, today } from './dates';
 import type { Task } from './types';
 
@@ -76,6 +77,7 @@ function Shell() {
         </header>
       )}
       {error && <div className="banner" role="alert">Bir sorun oldu: {error}</div>}
+      <ClaudeKeyBox />
       <main className={wide ? 'main-wide' : 'main'}>{screen}</main>
       {!wide && (
         <nav className="bottom-nav" aria-label="Ana menü">

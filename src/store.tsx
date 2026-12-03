@@ -46,6 +46,9 @@ interface Store {
   /** Claude'un şu an Inbox'u yerleştirip yerleştirmediği */
   classifying: boolean;
   classify: (ids?: string[]) => Promise<void>;
+  /** Anahtar yoksa true (uygulamada anahtar kutusu görünür) */
+  needsKey: boolean;
+  claudeOn: () => void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -67,6 +70,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [claudeOff, setClaudeOff] = useState<string | null>(null);
   const [classifying, setClassifying] = useState(false);
+  const [needsKey, setNeedsKey] = useState(false);
   const tried = useRef(new Set<string>());
   const offRef = useRef(false);
   const reloadRef = useRef<() => Promise<void>>(async () => {});
@@ -83,6 +87,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (e instanceof ClaudeError && (e.code === 'no_key' || e.code === 'cap' || e.code === 'auth')) {
         offRef.current = true;
         setClaudeOff(e.message);
+        if (e.code === 'no_key') setNeedsKey(true);
       }
     } finally {
       setClassifying(false);
@@ -157,6 +162,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, [generate, classify]);
   reloadRef.current = reload;
+
+  // Açılışta Claude hazır mı? (anahtar sunucuda; burada yalnızca var/yok bilgisi gelir)
+  useEffect(() => {
+    claude<{ ready: boolean }>('status').then((r) => {
+      if (!r.ready) { offRef.current = true; setClaudeOff('Claude anahtarı henüz eklenmedi.'); setNeedsKey(true); }
+    }).catch(() => {});
+  }, []);
+
+  const claudeOn = useCallback(() => {
+    offRef.current = false;
+    tried.current.clear();
+    setClaudeOff(null);
+    setNeedsKey(false);
+    void reloadRef.current();
+  }, []);
 
   useEffect(() => {
     reload();
@@ -238,8 +258,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify }),
-    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify]
+    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn }),
+    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -7,6 +7,7 @@
 //   world     Bir dünya için "bu dünyada şimdi" özeti + notlardan bulunan tarihler (plan_claude'a kaydedilir).
 //   summarize Link sayfasının özetini çıkarır.
 //   status    Anahtar var mı, bu ay ne kadar harcandı.
+//   set_key   Uygulamadaki "Claude anahtarı" kutusu: anahtarı dener, plan_secrets'a yazar. Anahtar istemciye asla geri dönmez.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -14,11 +15,37 @@ const MODEL = 'claude-opus-5-5';
 const PRICE_IN = 4 / 1e6; // $/token (Claude Opus 5.5)
 const PRICE_OUT = 20 / 1e6;
 const CAP_USD = Number(Deno.env.get('PLAN_CLAUDE_CAP_USD') ?? '10'); // aylık tavan
-const API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
+const ENV_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, SERVICE, { auth: { persistSession: false } });
-const claude = API_KEY ? new Anthropic({ apiKey: API_KEY }) : null;
+
+// Anahtar: önce Supabase gizli değişkeni, yoksa kullanıcının plan_secrets satırı (yalnızca sunucu okur).
+const clients = new Map<string, { c: Anthropic | null; at: number }>();
+async function clientFor(uid: string): Promise<Anthropic | null> {
+  if (ENV_KEY) return new Anthropic({ apiKey: ENV_KEY });
+  const hit = clients.get(uid);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.c;
+  const { data } = await admin.from('plan_secrets').select('anthropic_key').eq('user_id', uid).maybeSingle();
+  const c = data?.anthropic_key ? new Anthropic({ apiKey: data.anthropic_key }) : null;
+  clients.set(uid, { c, at: Date.now() });
+  return c;
+}
+
+async function setKey(uid: string, key: string) {
+  key = key.trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new HttpError(400, 'bad_key', 'Bu bir Anthropic anahtarına benzemiyor (sk-ant- ile başlamalı).');
+  try {
+    await new Anthropic({ apiKey: key }).models.retrieve(MODEL);
+  } catch (e) {
+    const st = (e as { status?: number })?.status;
+    throw new HttpError(400, 'bad_key', st === 401 || st === 403 ? 'Anthropic bu anahtarı kabul etmedi. Yeni bir anahtar oluşturup tekrar dene.' : 'Anahtar denenemedi, biraz sonra tekrar dene.');
+  }
+  const { error } = await admin.from('plan_secrets').upsert({ user_id: uid, anthropic_key: key, updated_at: new Date().toISOString() });
+  if (error) throw new HttpError(500, 'server', 'Anahtar kaydedilemedi.');
+  clients.delete(uid);
+  return { ok: true };
+}
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -71,6 +98,7 @@ async function record(uid: string, inTok: number, outTok: number) {
 
 // deno-lint-ignore no-explicit-any
 async function callClaude(uid: string, opts: { system: string; user: string; schema?: Record<string, unknown>; effort?: string; maxTokens?: number }): Promise<any> {
+  const claude = await clientFor(uid);
   if (!claude) throw new HttpError(503, 'no_key', 'Claude anahtarı henüz eklenmedi.');
   if ((await spentThisMonth(uid)) >= CAP_USD) throw new HttpError(429, 'cap', `Bu ayki Claude tavanı (${CAP_USD} $) doldu.`);
   // deno-lint-ignore no-explicit-any
@@ -460,21 +488,22 @@ async function summarize(uid: string, pageId: string) {
 // ---------- giriş ----------
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'POST') return json({ ok: true, ready: !!claude });
+  if (req.method !== 'POST') return json({ ok: true });
   try {
     const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
     // deno-lint-ignore no-explicit-any
     const body: any = await req.json().catch(() => ({}));
     let uid: string | null = null;
-    if (token && token === SERVICE) uid = body.user_id ?? null; // plan-capture iç çağrısı
+    if (token && token === SERVICE) uid = body.action === 'set_key' ? null : body.user_id ?? null; // plan-capture iç çağrısı
     else if (token) uid = (await admin.auth.getUser(token)).data.user?.id ?? null;
     if (!uid) return json({ error: 'auth', message: 'Oturum yok.' }, 401);
 
     switch (body.action) {
       case 'status': {
         const { data } = await admin.from('plan_claude_usage').select('calls,cost_usd').eq('user_id', uid).eq('month', istDate().slice(0, 7)).maybeSingle();
-        return json({ ready: !!claude, cap_usd: CAP_USD, month_calls: data?.calls ?? 0, month_usd: Number(data?.cost_usd ?? 0) });
+        return json({ ready: !!(await clientFor(uid)), cap_usd: CAP_USD, month_calls: data?.calls ?? 0, month_usd: Number(data?.cost_usd ?? 0) });
       }
+      case 'set_key': return json(await setKey(uid, String(body.key ?? '')));
       case 'classify': return json(await classify(uid, body.task_ids));
       case 'ask': return json(await ask(uid, String(body.question ?? ''), body.world));
       case 'week': return json(await week(uid, body.week_start));
