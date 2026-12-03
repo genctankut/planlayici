@@ -4,6 +4,7 @@ import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
+import { Notebook } from '../components/Notebook';
 import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
 import type { Task } from '../types';
 
@@ -142,6 +143,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {!loading && loose.length === 0 && <p className="muted small">Bugün için başka iş yok.</p>}
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: t.title, meet: false }))}
       </div>
+
+      <h2 className="ph2">Günün notları</h2>
+      <div className="bnote-phone"><Notebook /></div>
 
       <h2 className="ph2">Sonraki günler</h2>
       <div className="pdays">
