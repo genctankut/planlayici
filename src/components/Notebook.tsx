@@ -11,6 +11,7 @@ interface Note {
   kind: 'is' | 'kisisel';
   body: string;
   sent_task_id: string | null;
+  done_at: string | null;
   created_at: string;
 }
 
@@ -53,7 +54,19 @@ export function Notebook() {
     await supabase.from('plan_notes').update({ sent_task_id: t.id }).eq('id', n.id);
   };
 
-  const list = notes.filter((n) => n.kind === kind);
+  const toggleDone = async (n: Note) => {
+    const done_at = n.done_at ? null : new Date().toISOString();
+    setNotes((ns) => ns.map((x) => (x.id === n.id ? { ...x, done_at } : x)));
+    const { error } = await supabase.from('plan_notes').update({ done_at }).eq('id', n.id);
+    if (error) {
+      setErr(error.message);
+      setNotes((ns) => ns.map((x) => (x.id === n.id ? { ...x, done_at: n.done_at } : x)));
+    }
+  };
+
+  // Açık notlar üstte, tamamlananlar altta (üstü çizili).
+  const list = notes.filter((n) => n.kind === kind).sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at));
+  const doneCount = list.filter((n) => n.done_at).length;
   const sentToday = tasks
     .filter((t) => t.bucket === 'inbox' && t.source === 'app' && isTodayIso(t.created_at))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -68,17 +81,29 @@ export function Notebook() {
       {err && <p className="error">{err}</p>}
       <div className="bnotes">
         {list.length === 0 && <p className="muted small">Bugün henüz not yok.</p>}
+        {doneCount > 0 && <p className="muted small">{list.length - doneCount} açık, {doneCount} tamamlandı</p>}
         {list.map((n) => {
+          const done = !!n.done_at;
           const sent = !!n.sent_task_id;
-          const hint = !sent && TODO_HINT.test(n.body);
+          const hint = !sent && !done && TODO_HINT.test(n.body);
           return (
-            <div key={n.id} className={'bline' + (sent ? ' is-sent' : hint ? ' is-hint' : '')}>
+            <div key={n.id} className={'bline' + (done ? ' is-done' : sent ? ' is-sent' : hint ? ' is-hint' : '')}>
+              <button
+                type="button"
+                className={'bline-chk' + (done ? ' is-on' : '')}
+                aria-pressed={done}
+                aria-label={done ? 'Tamamlandı, geri al' : 'Tamamlandı işaretle'}
+                title={done ? 'Geri al' : 'Tamamlandı'}
+                onClick={() => toggleDone(n)}
+              >
+                {done && <Icon name="check" size={13} />}
+              </button>
               <span className="bline-ts">{hm(n.created_at)}</span>
               <span className="bline-tx">
                 {n.body}
                 {hint && <span className="bline-tag">Yapılacak gibi görünüyor</span>}
               </span>
-              {sent ? (
+              {done ? null : sent ? (
                 <span className="bline-ok"><Icon name="check" size={13} /> Inbox'ta</span>
               ) : (
                 <button type="button" className="bline-go" onClick={() => toInbox(n)}>Inbox'a at <Icon name="right" size={13} /></button>
