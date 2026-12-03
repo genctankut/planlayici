@@ -65,7 +65,7 @@ export function Yakala({ onOpen }: { onOpen: (t: Task) => void }) {
           </button>
         ))}
       </div>
-      <p className="muted small">Seçmezsen Inbox'a gider, gece Claude ayıklar.</p>
+      <p className="muted small">Seçmezsen Inbox'a gider, Claude hemen yerine koyar.</p>
       <button type="button" className="btn btn-primary btn-lg" onClick={save} disabled={!text.trim()}>
         <Icon name={flash ? 'check' : 'plus'} size={18} /> {flash ? 'Yakalandı' : 'Yakala'}
       </button>

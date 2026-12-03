@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { claude, ClaudeError } from './claude';
 import { supabase } from './supabase';
 import type { Bucket, Recurrence, Task, WorkEvent, World } from './types';
 import { DEFAULT_WORLDS } from './types';
@@ -40,6 +41,11 @@ interface Store {
   addRecurrence: (r: { title: string; rrule: string; area: string | null; time_of_day: string | null }) => Promise<void>;
   removeRecurrence: (id: string) => Promise<void>;
   reload: () => Promise<void>;
+  /** Claude kapalıysa (anahtar yok / tavan doldu) nedeni; açıksa null */
+  claudeOff: string | null;
+  /** Claude'un şu an Inbox'u yerleştirip yerleştirmediği */
+  classifying: boolean;
+  classify: (ids?: string[]) => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -59,6 +65,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [claudeOff, setClaudeOff] = useState<string | null>(null);
+  const [classifying, setClassifying] = useState(false);
+  const tried = useRef(new Set<string>());
+  const offRef = useRef(false);
+  const reloadRef = useRef<() => Promise<void>>(async () => {});
+
+  // Inbox'a düşenleri Claude'a yerleştirt (sunucuda). Anahtar yoksa sessizce kapanır; gece işi yine ayıklar.
+  const classify = useCallback(async (ids?: string[]) => {
+    if (offRef.current) return;
+    ids?.forEach((id) => tried.current.add(id));
+    setClassifying(true);
+    try {
+      const r = await claude<{ done: unknown[] }>('classify', ids ? { task_ids: ids } : {});
+      if (r.done?.length) await reloadRef.current();
+    } catch (e) {
+      if (e instanceof ClaudeError && (e.code === 'no_key' || e.code === 'cap' || e.code === 'auth')) {
+        offRef.current = true;
+        setClaudeOff(e.message);
+      }
+    } finally {
+      setClassifying(false);
+    }
+  }, []);
 
   const generate = useCallback(async (recs: Recurrence[]) => {
     const from = today();
@@ -119,11 +148,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .order('sort_order')
       .order('created_at');
     if (t.error) setError(t.error.message);
-    setTasks((t.data || []) as Task[]);
+    const all = (t.data || []) as Task[];
+    setTasks(all);
     setRecurrences(recs);
+    const pending = all.filter((x) => x.bucket === 'inbox' && !x.done_at && !x.claude_at && !tried.current.has(x.id)).map((x) => x.id);
+    if (pending.length && !offRef.current) void classify(pending);
     if (set.data) setSettings({ ...DEFAULT_SETTINGS, ...(set.data as Partial<Settings>) });
     setLoading(false);
-  }, [generate]);
+  }, [generate, classify]);
+  reloadRef.current = reload;
 
   useEffect(() => {
     reload();
@@ -151,8 +184,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return null;
     }
     setTasks((ts) => [...ts, data as Task]);
+    if (row.bucket === 'inbox') void classify([(data as Task).id]);
     return data as Task;
-  }, []);
+  }, [classify]);
 
   const update = useCallback(async (id: string, patch: Partial<Task>) => {
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -204,8 +238,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload }),
-    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload]
+    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify }),
+    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

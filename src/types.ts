@@ -22,6 +22,8 @@ export interface Task {
   project_id?: string | null;
   project_stage?: 'todo' | 'doing';
   due_date?: string | null;
+  claude_at?: string | null;
+  claude_note?: string | null;
 }
 
 export interface Project {
