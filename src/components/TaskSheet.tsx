@@ -82,6 +82,15 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           </a>
         )}
 
+        {task.claude_note && (
+          <div className="claude-note"><Icon name="spark" size={14} /> <span>{task.claude_note}</span></div>
+        )}
+        {task.claude_title && task.claude_title !== task.title && (
+          <button type="button" className="text-btn" onClick={() => { setTitle(task.claude_title!); update(task.id, { title: task.claude_title!, claude_title: null }); }}>
+            Claude'un başlığını kullan: “{task.claude_title}”
+          </button>
+        )}
+
         <div className="label">Nereye?</div>
         <div className="chips">
           {DESTS.map(([d, l]) => (

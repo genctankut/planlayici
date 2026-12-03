@@ -7,6 +7,7 @@ import { daysBetween, iso, MONTHS, parse, today, DAY_SHORT } from '../dates';
 import { describe, weeklyRule } from '../recurrence';
 import type { Project, Task, World } from '../types';
 import { Proje } from './Proje';
+import { ago, claude, ClaudeError, loadClaude, type WorldBrief } from '../claude';
 
 // Dünya ekranı: solda dünyalar ve klasörleri, sağda seçili dünyanın Kaynak / Plan / Çekmece sekmeleri.
 
@@ -17,7 +18,7 @@ type Tab = 'kaynak' | 'plan' | 'cekmece';
 const age = (t: Task) => daysBetween(iso(new Date([t.created_at, t.updated_at].filter(Boolean).sort().pop()!)), today());
 
 export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence } = useStore();
+  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff } = useStore();
   const [wid, setWid] = useState<string | null>(() => { try { return localStorage.getItem('dunya-secili'); } catch { return null; } });
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
@@ -35,6 +36,11 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const [rTitle, setRTitle] = useState('');
   const [rDays, setRDays] = useState<number[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [wb, setWb] = useState<WorldBrief | null>(null);
+  const [wbBusy, setWbBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const [qa, setQa] = useState<{ q: string; a: string } | null>(null);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => { if (world) try { localStorage.setItem('dunya-secili', world.id); } catch { /* yok */ } }, [world]);
 
@@ -59,6 +65,30 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   }, []);
 
   useEffect(() => { if (world) load(world); }, [world?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let live = true;
+    setWb(null); setQa(null); setQ('');
+    if (world) loadClaude<WorldBrief>('world', world.name).then((b) => live && setWb(b));
+    return () => { live = false; };
+  }, [world?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const refreshBrief = async () => {
+    if (!world) return;
+    setWbBusy(true); setErr(null);
+    try { setWb(await claude<WorldBrief>('world', { world: world.name })); }
+    catch (e) { setErr(e instanceof ClaudeError ? e.message : 'Claude şu an cevap veremedi.'); }
+    finally { setWbBusy(false); }
+  };
+  const askClaude = async () => {
+    const question = q.trim();
+    if (!question || !world) return;
+    setAsking(true); setErr(null);
+    try {
+      const r = await claude<{ answer: string }>('ask', { question, world: world.name });
+      setQa({ q: question, a: r.answer }); setQ('');
+    } catch (e) { setErr(e instanceof ClaudeError ? e.message : 'Claude şu an cevap veremedi.'); }
+    finally { setAsking(false); }
+  };
 
   const open = tasks.filter((t) => !t.done_at && world && t.area === world.name);
   const review = open.filter((t) => t.needs_review);
@@ -68,6 +98,8 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const routines = recurrences.filter((r) => world && r.area === world.name);
   const archive = folders.find((f) => f.is_archive);
   const visiblePages = pages.filter((p) => !archive || p.folder_id !== archive.id);
+  const newPages = pages.filter((p) => p.claude_new);
+  const foundDates = (wb?.dates || []).filter((d) => !open.some((t) => t.scheduled_date === d.date && t.title === d.title));
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -97,7 +129,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     setEdit(data as Page);
   };
   const savePage = async (p: Page) => {
-    const patch = { title: p.title.trim() || 'Adsız', folder_id: p.folder_id, body: p.body, url: p.url, items: p.items, pinned: p.pinned, updated_at: new Date().toISOString() };
+    const patch = { title: p.title.trim() || 'Adsız', folder_id: p.folder_id, body: p.body, url: p.url, items: p.items, pinned: p.pinned, claude_new: !!p.claude_new, updated_at: new Date().toISOString() };
     setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
     const { error } = await supabase.from('plan_pages').update(patch).eq('id', p.id);
     if (error) setErr(error.message);
@@ -204,9 +236,18 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
       <main className="wmain">
         <h1 className="h1">{world.name}</h1>
 
-        <div className="wstatus">
-          <span className="wk">Bu dünyada şimdi</span>
-          <ul>{statusLines.map((s) => <li key={s}>{s}</li>)}</ul>
+        <div className="wclaude">
+          <div className="wclaude-h">
+            <Icon name="spark" size={14} /> {wb ? <>Claude · bu dünyada şimdi <small>{ago(wb.generated_at)}</small></> : 'Bu dünyada şimdi'}
+            <button type="button" className="text-btn" disabled={wbBusy || !!claudeOff} onClick={refreshBrief}>{wbBusy ? 'Claude bakıyor…' : wb ? 'Güncelle' : 'Claude baksın'}</button>
+          </div>
+          <ul>{(wb?.status.length ? wb.status : statusLines).map((s) => <li key={s}>{s}</li>)}</ul>
+          <form className="wask" onSubmit={(e) => { e.preventDefault(); askClaude(); }}>
+            <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={claudeOff ? 'Claude henüz açık değil' : `Claude'a sor (ör. Son bakım ne zamandı?)`} aria-label="Claude'a sor" disabled={!!claudeOff} />
+            <button className="btn btn-primary" disabled={asking || !q.trim() || !!claudeOff} aria-label="Sor">{asking ? '…' : <Icon name="send" size={16} />}</button>
+          </form>
+          {asking && <p className="muted small">Claude notlarına bakıyor…</p>}
+          {qa && <div className="wask-a"><div className="wask-q">{qa.q}</div>{qa.a}</div>}
         </div>
 
         <div className="wtabs" role="tablist">
@@ -230,7 +271,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
             </div>
             {fold === '' ? (
               <>
-                {review.length > 0 && (
+                {(review.length > 0 || newPages.length > 0) && (
                   <div className="wnew">
                     <h4 className="wkh">Yeni gelenler · Claude yerleştirdi <span>Haftalık Planlama'da da görünür</span></h4>
                     {review.map((t) => (
@@ -248,6 +289,13 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
                             <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>
                           </>
                         )}
+                      </div>
+                    ))}
+                    {newPages.map((p) => (
+                      <div key={p.id} className="wnew-i">
+                        <button type="button" className="ellipsis wnew-t text-btn" onClick={() => setEdit(p)}>{p.title} <small className="muted">· {KIND_LABEL[p.kind]}{p.folder_id ? ' · ' + (folders.find((f) => f.id === p.folder_id)?.name || '') : ''}</small></button>
+                        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => savePage({ ...p, claude_new: false })}><Icon name="check" size={13} /> Doğru</button>
+                        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => { savePage({ ...p, claude_new: false }); setEdit({ ...p, claude_new: false }); }}>Değiştir</button>
                       </div>
                     ))}
                   </div>
@@ -295,6 +343,19 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               <QuickAdd withDate placeholder="+ Tarihli iş (ör. Muayene randevusu)" onAdd={(t, d) => add({ title: t, bucket: 'plan', area: world.name, scheduled_date: d })} />
               <p className="muted small">Tarihi gelen işler Bugün ve Haftalık Planlama'da görünür.</p>
             </div>
+
+            {foundDates.length > 0 && (
+              <div className="wbox">
+                <h3 className="wbox-h"><Icon name="spark" size={13} /> Claude'un notlarda bulduğu tarihler</h3>
+                <p className="muted small">Kaynak'taki notlardan çıkardı. Plana eklemek ister misin?</p>
+                {foundDates.map((d) => (
+                  <div key={d.date + d.title} className="wit">
+                    <span className="wit-x"><b>{d.title}</b><span>{parse(d.date).getDate()} {MONTHS[parse(d.date).getMonth()]} {parse(d.date).getFullYear()} · {d.source}</span></span>
+                    <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => add({ title: d.title, bucket: 'plan', area: world.name, scheduled_date: d.date })}>Plana ekle</button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="wplan">
               <div className="wbox">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
+import { claude, ClaudeError } from '../claude';
 
 // Dünya ve Proje ekranlarının ortak sayfa (Kaynak/Notlar) parçaları.
 
@@ -10,6 +11,7 @@ export interface Page {
   id: string; world_id: string; folder_id: string | null; title: string; kind: Kind;
   body: string | null; url: string | null; items: Item[]; pinned: boolean; created_at: string; updated_at: string;
   project_id?: string | null;
+  claude_new?: boolean;
 }
 
 export const KIND_LABEL: Record<Kind, string> = { note: 'Not', checklist: 'Checklist', table: 'Tablo', link: 'Link' };
@@ -48,6 +50,16 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
   const set = (patch: Partial<Page>) => setP((x) => ({ ...x, ...patch }));
   const setItem = (k: number, patch: Partial<Item>) => set({ items: p.items.map((i, j) => (j === k ? { ...i, ...patch } : i)) });
   const [newItem, setNewItem] = useState('');
+  const [sum, setSum] = useState<'idle' | 'busy' | string>('idle');
+  const summarize = async () => {
+    onSave(p);
+    setSum('busy');
+    try {
+      const r = await claude<{ title: string; body: string }>('summarize', { page_id: p.id });
+      set({ title: r.title, body: r.body });
+      setSum('idle');
+    } catch (e) { setSum(e instanceof ClaudeError ? e.message : 'Özet çıkarılamadı.'); }
+  };
   const addItem = () => {
     if (!newItem.trim()) return;
     set({ items: [...p.items, p.kind === 'table' ? { t: newItem.trim(), v: '' } : { t: newItem.trim(), done: false }] });
@@ -75,6 +87,12 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
           <label className="row-field"><span className="label">Adres</span>
             <input className="field" inputMode="url" value={p.url || ''} onChange={(e) => set({ url: e.target.value })} placeholder="https://…" />
           </label>
+        )}
+        {p.kind === 'link' && p.url && (
+          <div className="row-gap">
+            <button type="button" className="btn btn-ghost bbtn-sm" disabled={sum === 'busy'} onClick={summarize}><Icon name="spark" size={14} /> {sum === 'busy' ? 'Claude okuyor…' : 'Claude özetlesin'}</button>
+            {sum !== 'idle' && sum !== 'busy' && <span className="muted small">{sum}</span>}
+          </div>
         )}
         {(p.kind === 'note' || p.kind === 'link') && (
           <textarea className="field" rows={p.kind === 'note' ? 8 : 3} value={p.body || ''} onChange={(e) => set({ body: e.target.value })} placeholder={p.kind === 'note' ? 'Yaz…' : 'Kısa not'} aria-label="Metin" />

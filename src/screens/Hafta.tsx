@@ -22,6 +22,7 @@ const collide: CollisionDetection = (args) => {
 import { eventsOn, useStore } from '../store';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
 import { Icon } from '../components/Icon';
+import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
 import type { Task, WorkEvent } from '../types';
 
 // Haftalık Planlama: 7 gün yan yana, üstte "Dünyaya at" şeridi, altta Inbox / Onay bekleyenler / Çekmecede unutulanlar.
@@ -183,11 +184,11 @@ function WorldBtn({ name, count, open, picking, onClick }: { name: string; count
   );
 }
 
-function Panel({ id, title, hint, n, children }: { id: string; title: string; hint: string; n: number; children: React.ReactNode }) {
+function Panel({ id, title, hint, n, action, children }: { id: string; title: string; hint: string; n: number; action?: React.ReactNode; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={'ppanel' + (isOver ? ' is-over' : '')}>
-      <h2 className="ppanel-h">{title}<span className="ppanel-n">{n}</span></h2>
+      <h2 className="ppanel-h">{title}<span className="ppanel-n">{n}</span>{action}</h2>
       <p className="ppanel-d">{hint}</p>
       <div className="ppanel-list">{children}</div>
     </section>
@@ -195,9 +196,26 @@ function Panel({ id, title, hint, n, children }: { id: string; title: string; hi
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, worlds, update, remove, addWorld } = useStore();
+  const { tasks, events, worlds, update, remove, addWorld, claudeOff, classifying } = useStore();
   const t0 = today();
   const [start, setStart] = useState(mondayOf(t0));
+  const [brief, setBrief] = useState<WeekBrief | null>(null);
+  const [run, setRun] = useState<{ text: string } | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [cErr, setCErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setBrief(null); setRun(null); setCErr(null);
+    loadClaude<WeekBrief>('week', start).then((b) => live && setBrief(b));
+    loadClaude<{ text: string }>('strava', start).then((b) => live && setRun(b));
+    return () => { live = false; };
+  }, [start]);
+  const askWeek = async () => {
+    setThinking(true); setCErr(null);
+    try { setBrief(await claude<WeekBrief>('week', { week_start: start })); }
+    catch (e) { setCErr(e instanceof ClaudeError ? e.message : 'Claude şu an cevap veremedi.'); }
+    finally { setThinking(false); }
+  };
   const [picked, setPicked] = useState<Pick>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -230,6 +248,9 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
   const weekEvents = days.map((d) => eventsOn(events, d));
+  const suggested = (brief?.suggestions || [])
+    .map((s) => ({ ...s, task: open.find((t) => t.id === s.task_id && !t.scheduled_date) }))
+    .filter((s): s is typeof s & { task: Task } => !!s.task && s.day >= t0);
   const dayTasks = (d: string) =>
     tasks
       .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
@@ -372,13 +393,21 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           <b className="plan-range">{range}</b>
           <button type="button" className="icon-btn" aria-label="Sonraki hafta" onClick={() => setStart(addDays(start, 7))}><Icon name="right" /></button>
           {start !== mondayOf(t0) && <button type="button" className="text-btn" onClick={() => setStart(mondayOf(t0))}>Bu hafta</button>}
+          {end >= t0 && (
+            <button type="button" className="btn btn-primary pbtn-sm" disabled={thinking || !!claudeOff} onClick={askWeek} title={claudeOff || undefined}>
+              <Icon name="spark" size={15} /> {thinking ? 'Claude düşünüyor…' : brief ? 'Claude yeniden önersin' : 'Claude önersin'}
+            </button>
+          )}
         </div>
       </header>
 
       <div className="plan-brief">
         <div className="pbox">
-          <h2 className="pbox-h">Hafta özeti</h2>
+          <h2 className="pbox-h">{brief ? <><Icon name="spark" size={13} /> Claude'un hafta özeti <small className="pbox-ago">{ago(brief.generated_at)}</small></> : 'Hafta özeti'}</h2>
           <ul className="pbox-list">
+            {brief?.summary.map((l) => <li key={l}>{l}</li>)}
+            {run?.text && <li>Koşu: {run.text}</li>}
+            {cErr && <li className="error">{cErr}</li>}
             <li>{summary.total > 0 ? <><b>{summary.total}</b> iş toplantısı var.{summary.busiest && <> En yoğun gün <b>{summary.busiest.name}</b> ({fmtH(summary.busiest.h)}).</>}</> : 'Bu hafta takvimde iş toplantısı görünmüyor.'}</li>
             {summary.freeEvenings.length > 0 && <li>Boş akşamlar: <b>{summary.freeEvenings.join(', ')}</b>.</li>}
             <li>Inbox'ta <b>{inbox.length}</b> iş bekliyor{review.length > 0 && <>, <b>{review.length}</b> tanesi onayını bekliyor</>}.</li>
@@ -476,7 +505,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         </div>
 
         <div className="plower">
-          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint="Güne ya da yukarıdaki bir dünyaya sürükle. Çift tıkla, metni düzelt." n={inbox.length}>
+          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint={classifying ? 'Claude yerleştiriyor…' : claudeOff ? `Güne ya da dünyaya sürükle. (${claudeOff} Gece ayıklanacak.)` : 'Güne ya da yukarıdaki bir dünyaya sürükle. Çift tıkla, metni düzelt.'} n={inbox.length}>
             {inbox.length === 0 && <div className="pempty">Hepsi tamam</div>}
             {inbox.map((t) =>
               card(
@@ -502,17 +531,62 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 t,
                 'card',
                 <>
-                  {t.area && <span className="pchip pchip-claude">Claude: {t.area}</span>}
+                  <div className="pmeta-row">
+                    <span className="pchip pchip-claude">Claude: {t.area || 'dünya bulamadı'}{t.scheduled_date ? ' · ' + DAY_SHORT[(parse(t.scheduled_date).getDay() + 6) % 7] + ' ' + parse(t.scheduled_date).getDate() : t.bucket === 'someday' ? ' · çekmece' : ''}</span>
+                  </div>
+                  {t.claude_note && <span className="pmeta">{t.claude_note}</span>}
+                  {t.claude_title && (
+                    <div className="pfix">
+                      <span>Başlık: “{t.claude_title}”</span>
+                      <button type="button" onClick={() => update(t.id, { title: t.claude_title!, claude_title: null })}>Kullan</button>
+                    </div>
+                  )}
                   {changeId === t.id ? (
                     worldChips(t)
                   ) : (
                     <div className="pacts">
-                      <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { needs_review: false }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
+                      <button type="button" className="btn btn-ghost pbtn-sm" disabled={!t.area} onClick={() => { update(t.id, { needs_review: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
                         <Icon name="check" size={14} /> Doğru
                       </button>
                       <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>
                     </div>
                   )}
+                </>
+              )
+            )}
+          </Panel>
+
+          <Panel
+            id="panel:claude"
+            title="Claude önerileri"
+            hint="Dünyalardan bu haftaya uygun işler. Ekle'ye bas ya da güne sürükle."
+            n={suggested.length}
+            action={suggested.length > 1 ? (
+              <button type="button" className="ppanel-act" onClick={() => { suggested.forEach((s) => update(s.task.id, { bucket: 'plan', scheduled_date: s.day, needs_review: false })); say(`${suggested.length} iş haftaya yerleşti`); }}>Hepsini yerleştir</button>
+            ) : undefined}
+          >
+            {suggested.length === 0 && (
+              <div className="pempty">
+                {brief ? 'Önerilerin hepsi yerleşti' : (
+                  <button type="button" className="btn btn-ghost pbtn-sm" disabled={thinking || !!claudeOff || end < t0} onClick={askWeek}>
+                    <Icon name="spark" size={14} /> {thinking ? 'Claude düşünüyor…' : 'Claude önersin'}
+                  </button>
+                )}
+              </div>
+            )}
+            {suggested.map((s) =>
+              card(
+                s.task,
+                'card',
+                <>
+                  <div className="pmeta-row">
+                    <span className="pchip pchip-claude">{DAY_LONG[(parse(s.day).getDay() + 6) % 7]}</span>
+                    {s.task.area && <span className="pchip">{s.task.area}</span>}
+                  </div>
+                  <span className="pmeta">{s.reason}</span>
+                  <div className="pacts">
+                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => toDay(s.task.id, s.day)}><Icon name="check" size={14} /> Ekle</button>
+                  </div>
                 </>
               )
             )}
