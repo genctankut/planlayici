@@ -554,3 +554,4 @@ select.field { appearance: auto; }
 
 .ckey { margin: 10px 16px 0; background: var(--ochre-bg); border: 1px solid var(--line-2); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .ckey-h { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--coffee); font-size: 14px; }
+.bnote-phone .bnotebook { width: 100%; max-width: none; margin: 0; }
