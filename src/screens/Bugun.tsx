@@ -144,7 +144,6 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: t.title, meet: false }))}
       </div>
 
-      <h2 className="ph2">Günün notları</h2>
       <div className="bnote-phone"><Notebook /></div>
 
       <h2 className="ph2">Sonraki günler</h2>
