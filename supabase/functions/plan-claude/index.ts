@@ -74,6 +74,18 @@ const istTime = (ts: string) => new Date(new Date(ts).getTime() + 3 * 3600_000).
 const istDay = (ts: string) => new Date(new Date(ts).getTime() + 3 * 3600_000).toISOString().slice(0, 10);
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isTime = (s: unknown): s is string => typeof s === 'string' && /^\d{2}:\d{2}$/.test(s);
+// "Hatırlat" denip saat söylenmediyse: sabah 08:30. Bugün için ve 08:30 geçtiyse yarım saat sonrası (5 dk'ya yuvarlı).
+// Saati olan işler Google Takvim'e bildirimli etkinlik olarak gider; saatsiz hatırlatma hiç çalmazdı.
+function reminderTime(text: string, date: string): string | null {
+  if (!/hat[ıi]rlat|unutma|remind/i.test(text)) return null;
+  if (date > istDate()) return '08:30';
+  if (date < istDate()) return null;
+  const ist = new Date(Date.now() + 3 * 3600_000);
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  if (mins < 8 * 60 + 30) return '08:30';
+  const t = Math.min(Math.ceil((mins + 30) / 5) * 5, 23 * 60 + 55);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
 const ageDays = (ts: string) => Math.floor((Date.now() - new Date(ts).getTime()) / 86400_000);
 const cut = (s: string | null | undefined, n: number) => (s ? (s.length > n ? s.slice(0, n) + '…' : s) : '');
 
@@ -229,7 +241,7 @@ Açık projeler:
 ${projList}
 
 Karar kuralları:
-- kind=task: yapılacak bir iş. when=date ise tarih (ve söylendiyse saat) ver; "yarın", "cuma", "15'inde" gibi ifadeleri bugüne göre gerçek tarihe çevir. Tarih yoksa when=week (yakında yapılacak) ya da someday (bir gün, acelesi yok). Başkasından cevap/teslim bekleniyorsa when=waiting.
+- kind=task: yapılacak bir iş. when=date ise tarih (ve söylendiyse saat) ver; "bugün", "yarın", "cuma", "15'inde" gibi ifadeleri bugüne göre gerçek tarihe çevir. "Sabah" denip saat verilmediyse 08:30, "öğlen" 12:30, "akşam" 19:00 yaz. "Hatırlat" diyen not mutlaka when=date olsun (gün söylenmediyse bugün). Tarih yoksa when=week (yakında yapılacak) ya da someday (bir gün, acelesi yok). Başkasından cevap/teslim bekleniyorsa when=waiting.
 - kind=resource: yapılacak değil, saklanacak bilgi (not, fikir, tarif, link, belge bilgisi). İlgili dünyayı ve uygun klasörü seç.
 - kind=project_task: açık projelerden birine ait iş; project_id ver.
 - world: listedeki adlardan biri. Hiçbiri uymuyorsa boş bırak.
@@ -274,7 +286,7 @@ Karar kuralları:
   } else {
     if (world) patch.area = world.name;
     if (r.kind !== 'resource') {
-      if (r.when === 'date' && isDate(r.date)) Object.assign(patch, { bucket: 'plan', scheduled_date: r.date, time_of_day: isTime(r.time) ? r.time : null });
+      if (r.when === 'date' && isDate(r.date)) Object.assign(patch, { bucket: 'plan', scheduled_date: r.date, time_of_day: isTime(r.time) ? r.time : reminderTime(text, r.date) });
       else if (world && r.when === 'someday') patch.bucket = 'someday';
       else if (world && r.when === 'waiting') Object.assign(patch, { bucket: 'waiting', waiting_since: istDate() });
       else if (world) Object.assign(patch, { bucket: 'plan', scheduled_date: null });
