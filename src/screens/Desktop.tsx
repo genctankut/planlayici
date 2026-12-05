@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { eventsOn, useStore } from '../store';
+import { eventsOn, label, useStore } from '../store';
 import { longDate, today } from '../dates';
 import { WeatherChip } from '../components/WeatherChip';
 import { Notebook } from '../components/Notebook';
@@ -59,7 +59,7 @@ function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
           if (s < START_H * 60 || s >= END_H * 60) return null;
           return (
             <div key={t.id} className={'bev bev-life' + (t.done_at ? ' is-past' : '')} style={{ top: top(s), height: 24 }}>
-              <b>{t.time_of_day!.slice(0, 5)} {t.title}</b>
+              <b>{t.time_of_day!.slice(0, 5)} {label(t)}</b>
             </div>
           );
         })}
@@ -78,8 +78,8 @@ function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
       <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
         {t.done_at && <Icon name="check" size={14} />}
       </button>
-      <button type="button" className="btask-body" onClick={() => onOpen(t)}>
-        <span className="btask-title">{t.title}</span>
+      <button type="button" className="btask-body" onClick={() => onOpen(t)} title={t.claude_title ? t.title : undefined}>
+        <span className="btask-title">{label(t)}</span>
         {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
           <span className="btask-meta">
             {t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
@@ -173,7 +173,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
         )}
         {miss && (
           <button type="button" className="balert" onClick={() => onOpen(miss)} title="Diğer dünyalardan saati yaklaşan">
-            <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {miss.title}</span>
+            <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
           </button>
         )}
       </header>

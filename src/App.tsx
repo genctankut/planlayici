@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { StoreProvider, useStore } from './store';
+import { lateTasks, StoreProvider, useStore } from './store';
 import { Login } from './screens/Login';
 import { Yakala } from './screens/Yakala';
 import { Bugun } from './screens/Bugun';
@@ -9,16 +9,18 @@ import { Hafta } from './screens/Hafta';
 import { Cekmece } from './screens/Cekmece';
 import { Dunya } from './screens/Dunya';
 import { DesktopToday } from './screens/Desktop';
+import { Gecikenler } from './screens/Gecikenler';
 import { TaskSheet } from './components/TaskSheet';
 import { Icon } from './components/Icon';
 import { ClaudeKeyBox } from './components/ClaudeKey';
 import { longDate, today } from './dates';
 import type { Task } from './types';
 
-type Tab = 'yakala' | 'bugun' | 'hafta' | 'dunya' | 'cekmece';
+type Tab = 'yakala' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
 const TABS: [Tab, string, string][] = [
   ['yakala', 'Yakala', 'capture'],
   ['bugun', 'Bugün', 'sun'],
+  ['gecikenler', 'Gecikenler', 'flag'],
   ['hafta', 'Hafta', 'week'],
   ['dunya', 'Dünya', 'globe'],
   ['cekmece', 'Çekmece', 'drawer']
@@ -47,6 +49,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = tasks.find((t) => t.id === openId) || null;
+  const late = lateTasks(tasks).length;
+  const badge = (t: Tab) => (t === 'gecikenler' && late > 0 ? <span className="tab-badge">{late}</span> : null);
   const onOpen = (t: Task) => setOpenId(t.id);
 
   useEffect(() => {
@@ -55,6 +59,7 @@ function Shell() {
 
   const screen =
     tab === 'yakala' ? <Yakala onOpen={onOpen} /> :
+    tab === 'gecikenler' ? <Gecikenler onOpen={onOpen} /> :
     tab === 'hafta' ? <Hafta onOpen={onOpen} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
     tab === 'dunya' ? <Dunya onOpen={onOpen} /> :
@@ -67,7 +72,7 @@ function Shell() {
           <div className="brand">Planlayıcı</div>
           <nav className="top-tabs" aria-label="Bölümler">
             {TABS.map(([t, l]) => (
-              <button key={t} type="button" className={'top-tab' + (tab === t ? ' is-on' : '')} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{l}</button>
+              <button key={t} type="button" className={'top-tab' + (tab === t ? ' is-on' : '')} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{l}{badge(t)}</button>
             ))}
           </nav>
           <div className="row-gap">
@@ -83,7 +88,7 @@ function Shell() {
         <nav className="bottom-nav" aria-label="Ana menü">
           {TABS.map(([t, l, ic]) => (
             <button key={t} type="button" className={'nav-btn' + (tab === t ? ' is-on' : '')} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
-              <Icon name={ic} size={22} />
+              <span className="nav-ic"><Icon name={ic} size={22} />{badge(t)}</span>
               {l}
             </button>
           ))}
