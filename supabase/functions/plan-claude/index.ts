@@ -212,8 +212,14 @@ async function classifyOne(ctx: Ctx, t: any) {
       if (data) { w = data; ctx.worlds.push(data); }
     }
     if (w) {
-      const folder = ctx.folders.find((f) => f.world_id === w!.id && /link/i.test(f.name));
-      const extra = t.title.replace(link, '').trim();
+      const extra: string = String(t.title).replace(link, '').trim();
+      // Linkin yanına yazılan kelime bir klasörün adına uyuyorsa (ör. "tarif" → Tarifler, "mekan" → Ankara mekanları) oraya koy.
+      const words = extra.toLocaleLowerCase('tr').split(/[^\p{L}]+/u).filter((x) => x.length >= 4);
+      const hit = words.length
+        ? ctx.folders.find((f) => f.name.toLocaleLowerCase('tr').split(/[^\p{L}]+/u).some((fw) => words.some((x) => fw.startsWith(x) || x.startsWith(fw) && fw.length >= 4)))
+        : undefined;
+      if (hit) w = ctx.worlds.find((x) => x.id === hit.world_id) ?? w;
+      const folder = hit ?? ctx.folders.find((f) => f.world_id === w!.id && /link/i.test(f.name));
       const { error } = await admin.from('plan_pages').insert({
         user_id: ctx.uid, world_id: w.id, folder_id: folder?.id ?? null, kind: 'link', url: link,
         title: 'Instagram – incelenecek', body: extra || 'Claude Instagram içeriğini okuyamıyor; Pazar bakılacak.', claude_new: false
@@ -246,7 +252,8 @@ Karar kuralları:
 - kind=project_task: açık projelerden birine ait iş; project_id ver.
 - world: listedeki adlardan biri. Hiçbiri uymuyorsa boş bırak.
 - title: kısa, anlaşılır başlık; kullanıcının dilini koru, tarih/saat ifadesini başlıktan çıkar.
-- summary: link içeriği verildiyse 1-2 cümle özet; yoksa boş.
+- summary: link içeriği verildiyse 1-2 cümle özet; yoksa boş. Mekan (restoran, kafe, bar…) ise özetin ilk satırı "Kategori: …" olsun (ör. Kahvaltı, Kahve, Restoran, Meyhane, Tatlı, Bar; şehir/semt biliniyorsa ekle). Yemek tarifi ise ilk satır "Tür: …" olsun (ör. Çorba, Ana yemek, Tatlı, Salata, Hamur işi).
+- Mekan ve tarif ayrı klasörlere gider: gidilecek yer → mekan/yer klasörü, evde yapılacak yemek → tarif klasörü.
 - confident: dünya ve tür konusunda gerçekten eminsen true. Kararsızsan false; kullanıcı onaylar.`;
   const user = `Not:\n${text}${link ? `\n\nLink: ${link}` : ''}${page ? `\n\nLink içeriği:\n${page}` : ''}`;
 
