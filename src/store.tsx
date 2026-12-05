@@ -271,9 +271,20 @@ export function todayTasks(tasks: Task[]): Task[] {
     (x) =>
       x.bucket === 'plan' &&
       x.scheduled_date != null &&
-      (x.done_at ? iso(new Date(x.done_at)) === t || x.scheduled_date === t : x.scheduled_date <= t)
+      (x.done_at ? x.scheduled_date === t : x.scheduled_date <= t)
   );
 }
+
+// Gecikenler: önceki günlere planlanmış, hâlâ yapılmamış işler (en eskisi üstte)
+export function lateTasks(tasks: Task[]): Task[] {
+  const t = today();
+  return tasks
+    .filter((x) => x.bucket === 'plan' && x.scheduled_date != null && x.scheduled_date < t && !x.done_at)
+    .sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
+}
+
+// Ekranda gösterilecek başlık: Claude kısa başlık çıkardıysa o
+export const label = (x: Task) => x.claude_title || x.title;
 
 // Bir güne düşen iş etkinlikleri (yerel gün)
 export function eventsOn(events: WorkEvent[], day: string): WorkEvent[] {

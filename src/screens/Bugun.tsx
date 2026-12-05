@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { eventsOn, useStore } from '../store';
+import { eventsOn, label, useStore } from '../store';
 import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
@@ -50,7 +50,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         meet: true,
         past: new Date(e.ends_at || e.starts_at).getTime() < Date.now()
       })),
-    ...list.filter((t) => t.time_of_day && keep(isWork(t))).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: t.title, meet: false }))
+    ...list.filter((t) => t.time_of_day && keep(isWork(t))).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: label(t), meet: false }))
   ]
     .filter((r) => r.time)
     .sort((a, b) => a.time!.localeCompare(b.time!));
@@ -116,7 +116,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
 
       {miss && (
         <button type="button" className="balert" onClick={() => onOpen(miss)}>
-          <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {miss.title}</span>
+          <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
         </button>
       )}
 
@@ -141,7 +141,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
       <h2 className="ph2">Saati olmayanlar</h2>
       <div className="pflow">
         {!loading && loose.length === 0 && <p className="muted small">Bugün için başka iş yok.</p>}
-        {loose.map((t) => row({ key: t.id, time: null, task: t, title: t.title, meet: false }))}
+        {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
       </div>
 
       <div className="bnote-phone"><Notebook /></div>
