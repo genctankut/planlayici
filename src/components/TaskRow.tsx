@@ -1,5 +1,6 @@
 import type { Task } from '../types';
 import { Icon } from './Icon';
+import { firstUrl } from './LinkChip';
 import { useStore } from '../store';
 import { shortTime, today } from '../dates';
 
@@ -33,6 +34,9 @@ export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Ta
           </span>
         )}
       </button>
+      {(task.link || firstUrl(task.title)) && (
+        <a className="icon-btn" href={(task.link || firstUrl(task.title))!} target="_blank" rel="noreferrer" aria-label="Linki aç" title="Linki aç"><Icon name="link" size={16} /></a>
+      )}
     </div>
   );
 }

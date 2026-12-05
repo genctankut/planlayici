@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { addDays, today, DAY_SHORT } from '../dates';
 import { weeklyRule } from '../recurrence';
 import { Icon } from './Icon';
+import { firstUrl, LinkChip } from './LinkChip';
 
 type Dest = 'today' | 'tomorrow' | 'pool' | 'waiting' | 'someday' | 'inbox';
 
@@ -18,6 +19,9 @@ function currentDest(t: Task): Dest | null {
 }
 
 export function destPatch(d: Dest, t?: Task): Partial<Task> {
+  return { ...destPatch0(d, t), w_inbox: false };
+}
+function destPatch0(d: Dest, t?: Task): Partial<Task> {
   const keepWait = t?.bucket === 'waiting' ? t.waiting_since : today();
   switch (d) {
     case 'today': return { bucket: 'plan', scheduled_date: today() };
@@ -76,10 +80,8 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           </button>
         </div>
         <textarea id="sheet-title" className="field" rows={2} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} />
-        {task.link && (
-          <a className="link-line" href={task.link} target="_blank" rel="noreferrer">
-            <Icon name="link" size={16} /> {task.link}
-          </a>
+        {(task.link || firstUrl(task.title)) && (
+          <LinkChip url={(task.link || firstUrl(task.title))!} />
         )}
 
         {task.claude_note && (
