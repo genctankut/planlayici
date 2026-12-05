@@ -4,13 +4,13 @@ import { firstUrl } from './LinkChip';
 import { useStore } from '../store';
 import { shortTime, today } from '../dates';
 
-export function TaskRow({ task, onOpen, showDate }: { task: Task; onOpen: (t: Task) => void; showDate?: boolean }) {
+export function TaskRow({ task, onOpen, showDate, hideArea }: { task: Task; onOpen: (t: Task) => void; showDate?: boolean; hideArea?: boolean }) {
   const { toggleDone } = useStore();
   const done = !!task.done_at;
   const overdue = !done && task.scheduled_date && task.scheduled_date < today();
   const meta = [
     task.time_of_day ? shortTime(task.time_of_day) : null,
-    task.area,
+    hideArea ? null : task.area,
     overdue ? 'gecikti' : null,
     showDate && task.scheduled_date ? task.scheduled_date.slice(8, 10) + '.' + task.scheduled_date.slice(5, 7) : null
   ].filter(Boolean);
