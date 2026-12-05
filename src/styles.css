@@ -781,3 +781,17 @@ button:disabled { cursor: not-allowed; }
   .pv-add { grid-column: 1; grid-template-columns: 1fr 1fr; }
 }
 .xtbl tr.is-head td.xtbl-x { background: transparent; border: 0; }
+
+/* Excel gibi tablo (jspreadsheet) */
+.sheet-x { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sheet-box { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.sheet-box .jss_container, .sheet-box .jexcel_container { font-family: var(--body); }
+.sheet-box .jss_worksheet, .sheet-box table.jss { font-size: 14px; color: var(--text); background: var(--cream); }
+.sheet-box .jss_worksheet > thead > tr > td, .sheet-box table.jss > thead > tr > td { background: var(--sand); color: var(--text); font-weight: 700; border-color: var(--line); }
+.sheet-box .jss_worksheet > tbody > tr > td:first-child, .sheet-box table.jss > tbody > tr > td:first-child { background: var(--sand); color: var(--faded); }
+.sheet-box .jss_worksheet td, .sheet-box table.jss td { border-color: var(--line); padding: 6px 8px; }
+.sheet-hint { font-size: 12px; line-height: 1.4; }
+.jcontextmenu { font-family: var(--body); }
+.sheet-tools { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 0; }
+.sheet-tools button { flex: none; border: 1px solid var(--line); background: var(--cream); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.sheet-tools button:hover { background: var(--sand); }
