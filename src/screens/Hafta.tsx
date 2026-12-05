@@ -19,7 +19,7 @@ const collide: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
   return hits.length ? hits : rectIntersection(args);
 };
-import { eventsOn, useStore } from '../store';
+import { eventsOn, label, useStore } from '../store';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
@@ -107,7 +107,7 @@ function Card({
           <span className="pc-title">
             {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
             {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
-            {task.title}
+            {label(task)}
           </span>
         )}
         {onOpen && !editing && (
@@ -487,6 +487,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </div>
         )}
 
+        <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span></div>
         <div className="pweek-scroll">
           <div className="pweek">
             {days.map((d, i) => (
