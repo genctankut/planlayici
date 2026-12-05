@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { LinkChip } from './LinkChip';
 import { NewPagePicker } from './NewPage';
-import { NEW_TABLE, rowsToItems, TableEdit, tableRows, type Folder, type Item, type Page } from './Pages';
+import { Sheet } from './Sheet';
+import { NEW_TABLE, rowsToItems, tableRows, type Folder, type Item, type Page } from './Pages';
 import type { Module } from '../modules';
 
 // Notion / OneNote gibi serbest sayfa: tam ekranda açılır, içine istediğin sırayla
@@ -192,7 +193,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose }: {
           </div>
         );
       case 'table':
-        return <TableEdit rows={b.rows} onChange={(rows) => put(b.id, { rows })} />;
+        return <Sheet rows={b.rows} onChange={(rows) => put(b.id, { rows })} />;
       case 'link':
         return (
           <div className="pv-link">
