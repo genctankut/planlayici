@@ -224,6 +224,13 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastT = useRef<number>();
+  // Telefonda hafta yatay kayar: açılışta bugünün sütununu göster.
+  const weekRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = weekRef.current;
+    const col = box?.querySelector<HTMLElement>('.pday.is-today');
+    if (box && col && box.scrollWidth > box.clientWidth) box.scrollLeft = col.offsetLeft - box.offsetLeft - 8;
+  }, [start]);
   const say = (m: string) => {
     setToast(m);
     window.clearTimeout(toastT.current);
@@ -487,7 +494,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </div>
         )}
 
-        <div className="pweek-scroll">
+        <div className="pweek-scroll" ref={weekRef}>
           <div className="pweek">
             {days.map((d, i) => (
               <DayCol
