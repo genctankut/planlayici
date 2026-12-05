@@ -1,7 +1,7 @@
 // Planlayıcı Claude ucu. Yapay zeka anahtarı yalnızca burada (Supabase gizli değişkeni ANTHROPIC_API_KEY), uygulamada değil.
 // Kimlik: uygulamadan gelen kullanıcı oturumu (Authorization: Bearer <oturum>) ya da plan-capture'ın iç çağrısı (servis anahtarı + user_id).
 // İşler (body.action):
-//   classify  Inbox'taki kayıtları dünyanın gelen kutusuna (w_inbox) atar; tarih varsa planda da görünür. Emin olmadıklarını needs_review=true bırakır.
+//   classify  Inbox'taki kayıtları dünyanın görev listesine (w_inbox = yeni) atar; saklanacak bilgi Notlar'a sayfa olur. Emin olmadıklarını needs_review=true bırakır.
 //   ask       "Claude'a sor": notlar, sayfalar, işler ve takvimden cevap verir.
 //   week      Haftalık Planlama için hafta özeti + dünyalardan bu haftaya öneriler (plan_claude'a kaydedilir).
 //   world     Bir dünya için "bu dünyada şimdi" özeti + notlardan bulunan tarihler (plan_claude'a kaydedilir).
@@ -247,7 +247,8 @@ ${projList}
 
 Karar kuralları:
 - kind=task: yapılacak bir iş. when=date ise tarih (ve söylendiyse saat) ver; "bugün", "yarın", "cuma", "15'inde" gibi ifadeleri bugüne göre gerçek tarihe çevir. "Sabah" denip saat verilmediyse 08:30, "öğlen" 12:30, "akşam" 19:00 yaz. "Hatırlat" diyen not mutlaka when=date olsun (gün söylenmediyse bugün). Tarih yoksa when=week (yakında yapılacak) ya da someday (bir gün, acelesi yok). Başkasından cevap/teslim bekleniyorsa when=waiting.
-- kind=resource: yapılacak değil, saklanacak bilgi (not, fikir, tarif, link, belge bilgisi). İlgili dünyayı ve uygun klasörü seç.
+- Uygulama Apple Anımsatıcılar gibi çalışır: yakalananların çoğu yapılacak iştir (kind=task). Emin değilsen task seç.
+- kind=resource: yalnızca açıkça yapılacak değil, saklanacak bilgi ise (tarif, fikir notu, bilgi, saklanacak link). Dünyanın Notlar bölümüne not olarak konur.
 - kind=project_task: açık projelerden birine ait iş; project_id ver.
 - world: listedeki adlardan biri. Hiçbiri uymuyorsa boş bırak.
 - title: kısa, anlaşılır başlık; kullanıcının dilini koru, tarih/saat ifadesini başlıktan çıkar.
@@ -264,13 +265,25 @@ Karar kuralları:
   const claude_title = title && title !== t.title.trim() ? title : null;
   const summary = String(r.summary || '').trim();
 
-  // Her şey dünyanın gelen kutusuna düşer (w_inbox); sayfa/tablo/plan yönlendirmesini Tankut yapar.
-  // Tarihli iş ayrıca planda (scheduled_date) görünür.
+  // Saklanacak bilgi (emin olunan) dünyanın Notlar bölümüne sayfa olur; gerisi görev olarak dünyanın listesine düşer.
+  if (r.kind === 'resource' && world && confident) {
+    const url = link || null;
+    const body = [summary, t.title.trim() !== title ? t.title : '', t.notes].filter(Boolean).join('\n\n') || null;
+    const { error } = await admin.from('plan_pages').insert({
+      user_id: ctx.uid, world_id: world.id, folder_id: ctx.folders.find((f) => f.world_id === world.id && f.name === r.folder)?.id ?? null, title: (title || t.title).slice(0, 120),
+      kind: url ? 'link' : 'note', module: url ? 'link' : 'note', url, body, claude_new: true
+    });
+    if (!error) {
+      await admin.from('plan_tasks').delete().eq('id', t.id).eq('user_id', ctx.uid);
+      return { id: t.id, placed: world.name, note: true };
+    }
+  }
+  // Görev: dünyanın listesine "yeni" işaretiyle (w_inbox) düşer. Tarihli iş ayrıca takvimde görünür.
   // deno-lint-ignore no-explicit-any
   const patch: Record<string, any> = {
     claude_at: now,
     claude_title,
-    claude_note: summary || (r.kind === 'resource' ? 'Kaynak notu olabilir. ' : '') + String(r.reason || '').slice(0, 300) || null,
+    claude_note: summary || String(r.reason || '').slice(0, 300) || null,
     needs_review: !confident,
     w_inbox: !!world && !project
   };
@@ -278,14 +291,10 @@ Karar kuralları:
     Object.assign(patch, { bucket: 'project', project_id: project.id, project_stage: 'todo', area: ctx.worlds.find((w) => w.id === project.world_id)?.name ?? null, due_date: isDate(r.date) ? r.date : null });
   } else {
     if (world) patch.area = world.name;
-    if (r.kind !== 'resource') {
-      if (r.when === 'date' && isDate(r.date)) Object.assign(patch, { bucket: 'plan', scheduled_date: r.date, time_of_day: isTime(r.time) ? r.time : reminderTime(text, r.date) });
-      else if (world && r.when === 'someday') patch.bucket = 'someday';
-      else if (world && r.when === 'waiting') Object.assign(patch, { bucket: 'waiting', waiting_since: istDate() });
-      else if (world) Object.assign(patch, { bucket: 'plan', scheduled_date: null });
-    } else if (world) {
-      patch.bucket = 'someday'; // saklanacak bilgi: gelen kutusunda durur, Tankut sayfaya/tabloya koyar
-    }
+    if (r.when === 'date' && isDate(r.date)) Object.assign(patch, { bucket: 'plan', scheduled_date: r.date, time_of_day: isTime(r.time) ? r.time : reminderTime(text, r.date) });
+    else if (world && r.when === 'someday') patch.bucket = 'someday';
+    else if (world && r.when === 'waiting') Object.assign(patch, { bucket: 'waiting', waiting_since: istDate() });
+    else if (world) Object.assign(patch, { bucket: 'plan', scheduled_date: null });
   }
   await admin.from('plan_tasks').update(patch).eq('id', t.id).eq('user_id', ctx.uid);
   return { id: t.id, placed: world?.name ?? project?.name ?? null, review: !confident };

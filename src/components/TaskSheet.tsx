@@ -5,6 +5,7 @@ import { addDays, today, DAY_SHORT } from '../dates';
 import { weeklyRule } from '../recurrence';
 import { Icon } from './Icon';
 import { firstUrl, LinkChip } from './LinkChip';
+import { supabase } from '../supabase';
 
 type Dest = 'today' | 'tomorrow' | 'pool' | 'waiting' | 'someday' | 'inbox';
 
@@ -153,6 +154,21 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
               </>
             )}
           </div>
+        )}
+
+        {worlds.some((w) => w.name === task.area) && (
+          <button type="button" className="text-btn" onClick={async () => {
+            // Görev değil de saklanacak bir bilgiyse: dünyanın Notlar bölümüne not olur.
+            const w = worlds.find((x) => x.name === task.area)!;
+            const url = task.link || firstUrl(task.title);
+            const t = title.trim() || task.title;
+            const head = task.claude_title || t;
+            const body = [head !== t ? t : '', task.claude_note, task.notes].filter(Boolean).join('\n\n') || null;
+            const { error } = await supabase.from('plan_pages').insert({ world_id: w.id, title: head.slice(0, 120), kind: url ? 'link' : 'note', module: url ? 'link' : 'note', url, body });
+            if (!error) { await remove(task.id); onClose(); }
+          }}>
+            Nota çevir ({task.area} › Notlar)
+          </button>
         )}
 
         <button type="button" className="btn btn-ghost danger" onClick={() => { remove(task.id); onClose(); }}>
