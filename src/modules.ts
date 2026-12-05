@@ -19,7 +19,7 @@ const todo = (t: string): Item => ({ t, done: false });
 export const BASICS: Module[] = [
   { id: 'note', title: 'Not', desc: 'Serbest yazı', kind: 'note' },
   { id: 'checklist', title: 'Checklist', desc: 'İşaretlenen maddeler', kind: 'checklist' },
-  { id: 'table', title: 'Tablo', desc: 'Ad ve değer satırları', kind: 'table' },
+  { id: 'table', title: 'Tablo', desc: 'Excel gibi satır ve sütunlar', kind: 'table' },
   { id: 'link', title: 'Link', desc: 'Adres + Claude özeti', kind: 'link' }
 ];
 

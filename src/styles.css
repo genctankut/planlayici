@@ -703,3 +703,33 @@ button:disabled { cursor: not-allowed; }
 .wlist > .wquick .wquick-date { width: 150px; }
 @media (max-width: 760px) { .wlist > .wquick .wquick-date { width: 120px; font-size: 13px; padding: 0 6px; } }
 .wlist > .wquick .baddrow-in { min-width: 0; }
+
+/* Üç nokta menüsü (6 Ara) */
+.wrow { position: relative; display: flex; align-items: center; min-width: 0; }
+.wrow > button:first-child { flex: 1; min-width: 0; }
+.wdots-w { position: relative; flex: none; }
+.wdots { width: 30px; height: 30px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 8px; color: var(--muted); opacity: 0; padding: 0 !important; min-height: 0 !important; }
+.wrow:hover .wdots, .wrow:focus-within .wdots, .wdots.is-on { opacity: 1; }
+.wdots:hover, .wdots.is-on { background: var(--sand); color: var(--text); }
+@media (hover: none) { .wdots { opacity: .7; } }
+.wmenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px; background: var(--cream); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(59, 42, 30, .16); padding: 4px; display: flex; flex-direction: column; }
+.wmenu button { display: block !important; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 10px !important; border-radius: 8px; font-size: 14px !important; color: var(--text) !important; min-height: 0 !important; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.wmenu button:hover { background: var(--sand); }
+.wmenu button.is-danger { color: #A3402B !important; }
+.wrename { padding: 2px 0; }
+.wnote-r + .wnote-r { border-top: 1px solid var(--line); }
+.wfold-h .wdots-w { margin-left: auto; }
+
+/* Tablo (Excel gibi) */
+.xtbl-wrap { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+.xtbl { border-collapse: collapse; min-width: 100%; }
+.xtbl td { border: 1px solid var(--line); padding: 0; min-width: 92px; background: var(--cream); }
+.xtbl input { width: 100%; border: 0; background: transparent; padding: 9px 8px; font: inherit; font-size: 14px; color: var(--text); }
+.xtbl input:focus { outline: 2px solid var(--coffee); outline-offset: -2px; }
+.xtbl tr.is-head td { background: var(--sand); }
+.xtbl tr.is-head input { font-weight: 700; }
+.xtbl td.xtbl-x, .xtbl tr.xtbl-colx td { border: 0; background: transparent; min-width: 0; }
+.xtbl tr.xtbl-colx td { text-align: center; }
+.xtbl tr.xtbl-colx .text-btn { font-size: 12px; color: var(--faded); }
+.wtbl tr.is-head td { font-weight: 700; color: var(--text); }
+.wtbl td:first-child { width: auto; }

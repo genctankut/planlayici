@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
-import { KIND_LABEL, PageCard, PageSheet, QuickAdd, type Kind, type Page } from '../components/Pages';
+import { KIND_LABEL, NEW_TABLE, PageCard, PageSheet, QuickAdd, type Kind, type Page } from '../components/Pages';
 import { addDays, DAY_SHORT, daysBetween, MONTHS, parse, today, weekdayIndex } from '../dates';
 import type { Project, Task, World } from '../types';
 
@@ -135,7 +135,7 @@ export function Proje({ world, project, onOpen, onChange, onBack }: { world: Wor
 
   const newPage = async (kind: Kind) => {
     const { data, error } = await supabase.from('plan_pages')
-      .insert({ world_id: world.id, project_id: project.id, title: kind === 'note' ? 'Yeni not' : 'Yeni ' + KIND_LABEL[kind].toLocaleLowerCase('tr'), kind })
+      .insert({ world_id: world.id, project_id: project.id, title: kind === 'note' ? 'Yeni not' : 'Yeni ' + KIND_LABEL[kind].toLocaleLowerCase('tr'), kind, items: kind === 'table' ? NEW_TABLE : [] })
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
-import { pageLabel, PageSheet, QuickAdd, type Folder, type Page } from '../components/Pages';
+import { NEW_TABLE, pageLabel, PageSheet, QuickAdd, type Folder, type Page } from '../components/Pages';
 import { NewPagePicker } from '../components/NewPage';
 import { TaskRow } from '../components/TaskRow';
 import { BASICS, type Module } from '../modules';
@@ -42,6 +42,8 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [picker, setPicker] = useState(false);
   const [shut, setShut] = useState<Set<string>>(new Set());
   const [showSomeday, setShowSomeday] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null); // açık üç nokta menüsü
+  const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [rTitle, setRTitle] = useState('');
   const [rDays, setRDays] = useState<number[]>([]);
@@ -54,6 +56,12 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [asking, setAsking] = useState(false);
 
   useEffect(() => { if (world) try { localStorage.setItem('dunya-secili', world.id); } catch { /* yok */ } }, [world]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [menu]);
 
   const load = useCallback(async (w: World) => {
     setErr(null);
@@ -135,7 +143,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     if (m.go === 'plan') { setTab('takvim'); setPid(null); return; }
     if (m.go === 'project') { setPlus('project'); setName(''); return; }
     const { data, error } = await supabase.from('plan_pages')
-      .insert({ world_id: world.id, folder_id: plusFolder, title: m.id === 'note' ? 'Yeni not' : m.title, kind: m.kind, module: m.id, items: m.items || [], body: m.body || null })
+      .insert({ world_id: world.id, folder_id: plusFolder, title: m.id === 'note' ? 'Yeni not' : m.title, kind: m.kind, module: m.id, items: m.id === 'table' ? NEW_TABLE : m.items || [], body: m.body || null })
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);
@@ -180,21 +188,72 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     setProjects((ps) => [...ps, data as Project]);
     setPid((data as Project).id);
   };
+  const renameFolder = async (id: string, n: string) => {
+    setRename(null);
+    if (!n.trim()) return;
+    setFolders((fs) => fs.map((f) => (f.id === id ? { ...f, name: n.trim() } : f)));
+    const { error } = await supabase.from('plan_folders').update({ name: n.trim() }).eq('id', id);
+    if (error) setErr(error.message);
+  };
+  const movePage = async (p: Page, folder: string | null) => {
+    setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, folder_id: folder } : x)));
+    const { error } = await supabase.from('plan_pages').update({ folder_id: folder }).eq('id', p.id);
+    if (error) setErr(error.message);
+  };
+  // Üç nokta: üstüne gelince görünür (telefonda hep görünür); tıklayınca küçük menü açılır.
+  type Act = [string, () => void, boolean?];
+  const dots = (key: string, label: string, acts: Act[]) => (
+    <span className="wdots-w">
+      <button type="button" className={'wdots' + (menu === key ? ' is-on' : '')} aria-label={`${label} seçenekleri`} aria-expanded={menu === key}
+        onClick={(e) => { e.stopPropagation(); setMenu(menu === key ? null : key); }}>
+        <Icon name="more" size={15} />
+      </button>
+      {menu === key && (
+        <span className="wmenu" role="menu" onClick={(e) => e.stopPropagation()}>
+          {acts.map(([l, fn, danger]) => (
+            <button key={l} type="button" role="menuitem" className={danger ? 'is-danger' : ''} onClick={() => { setMenu(null); fn(); }}>{l}</button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+  const folderActs = (f: Folder): Act[] => [
+    ['Sayfa ekle', () => openPlus(f.id)],
+    ['Yeniden adlandır', () => setRename({ id: f.id, name: f.name })],
+    ['Klasörü kaldır (sayfalar kalır)', () => deleteFolder(f), true]
+  ];
+  const pageActs = (p: Page): Act[] => [
+    ...folders.filter((f) => f.id !== p.folder_id).map((f): Act => [`${f.name} klasörüne taşı`, () => movePage(p, f.id)]),
+    ...(p.folder_id ? [['Klasörden çıkar', () => movePage(p, null)] as Act] : []),
+    ['Sayfayı sil', () => { if (window.confirm(`"${p.title}" silinsin mi?`)) deletePage(p); }, true]
+  ];
+  const folderName = (f: Folder) => rename?.id === f.id ? (
+    <form className="wrename" onSubmit={(e) => { e.preventDefault(); renameFolder(f.id, rename.name); }} onClick={(e) => e.stopPropagation()}>
+      <input className="pc-edit" autoFocus value={rename.name} onChange={(e) => setRename({ id: f.id, name: e.target.value })} onBlur={() => renameFolder(f.id, rename.name)} aria-label="Klasör adı" />
+    </form>
+  ) : null;
+
   const openPlus = (folder: string | null = null) => { setPlusFolder(folder); setName(''); setPlus('menu'); };
 
-  const pageIcon = (p: Page) => (p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : p.kind === 'table' ? 'week' : 'more');
+  const pageIcon = (p: Page) => (p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : p.kind === 'table' ? 'table' : 'doc');
   const sideItem = (p: Page) => (
-    <button key={p.id} type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => openPage(p)} title={pageLabel(p)}>
-      <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
-    </button>
+    <div key={p.id} className="wrow">
+      <button type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => openPage(p)} title={pageLabel(p)}>
+        <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
+      </button>
+      {dots('p:' + p.id, p.title, pageActs(p))}
+    </div>
   );
   const noteRow = (p: Page) => (
-    <button key={p.id} type="button" className="wnote" onClick={() => openPage(p)}>
-      <Icon name={pageIcon(p)} size={15} />
-      <span className="wnote-t ellipsis">{p.title}</span>
-      {p.claude_new && <span className="wnew-tag">yeni</span>}
-      <small className="muted">{pageLabel(p)} · {dm(p.updated_at.slice(0, 10))}</small>
-    </button>
+    <div key={p.id} className="wrow wnote-r">
+      <button type="button" className="wnote" onClick={() => openPage(p)}>
+        <Icon name={pageIcon(p)} size={15} />
+        <span className="wnote-t ellipsis">{p.title}</span>
+        {p.claude_new && <span className="wnew-tag">yeni</span>}
+        <small className="muted">{pageLabel(p)} · {dm(p.updated_at.slice(0, 10))}</small>
+      </button>
+      {dots('np:' + p.id, p.title, pageActs(p))}
+    </div>
   );
   const loosePages = pages.filter((p) => !p.folder_id);
 
@@ -219,9 +278,14 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                     const closed = shut.has(f.id);
                     return (
                       <div key={f.id} className="wtree">
-                        <button type="button" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
-                          <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
-                        </button>
+                        {folderName(f) || (
+                          <div className="wrow">
+                            <button type="button" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
+                              <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
+                            </button>
+                            {dots('f:' + f.id, f.name, folderActs(f))}
+                          </div>
+                        )}
                         {!closed && <div className="wtree-in">{pages.filter((p) => p.folder_id === f.id).map(sideItem)}</div>}
                       </div>
                     );
@@ -416,13 +480,14 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               const inside = pages.filter((p) => p.folder_id === f.id);
               return (
                 <div key={f.id}>
-                  <div className="wkh wfold-h">
-                    <button type="button" className="wkh-btn" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
-                      <Icon name={closed ? 'right' : 'down'} size={13} /> <Icon name="folder" size={14} /> {f.name} <small>{inside.length}</small>
-                    </button>
-                    <button type="button" className="icon-btn" aria-label={`${f.name} klasörüne ekle`} onClick={() => openPlus(f.id)}><Icon name="plus" size={15} /></button>
-                    <button type="button" className="text-btn wfold-del" onClick={() => deleteFolder(f)}>Klasörü kaldır</button>
-                  </div>
+                  {folderName(f) || (
+                    <div className="wkh wfold-h">
+                      <button type="button" className="wkh-btn" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
+                        <Icon name={closed ? 'right' : 'down'} size={13} /> <Icon name="folder" size={14} /> {f.name} <small>{inside.length}</small>
+                      </button>
+                      {dots('n:' + f.id, f.name, folderActs(f))}
+                    </div>
+                  )}
                   {!closed && <div className="wrows">{inside.map(noteRow)}</div>}
                 </div>
               );
