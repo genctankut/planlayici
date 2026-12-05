@@ -271,7 +271,9 @@ export function todayTasks(tasks: Task[]): Task[] {
     (x) =>
       x.bucket === 'plan' &&
       x.scheduled_date != null &&
-      (x.done_at ? iso(new Date(x.done_at)) === t || x.scheduled_date === t : x.scheduled_date <= t)
+      // Biten iş yalnızca kendi gününde (üstü çizili) görünür; geçmiş günden bugün bitirilen iş ekrandan kalkar.
+      // Bitmemiş geçmiş işler "gecikti" etiketiyle bugüne taşınır.
+      (x.done_at ? x.scheduled_date === t : x.scheduled_date <= t)
   );
 }
 
