@@ -631,3 +631,18 @@ button:disabled { cursor: not-allowed; }
   .pweek-scroll { scroll-snap-type: x proximity; scroll-padding-left: 8px; }
   .pday { scroll-snap-align: start; }
 }
+
+/* Dünya: sol menüde sayfa ağacı, yeni sayfa seçici */
+.wsub .wpage { color: var(--text); }
+.wsub .wpage.is-on { background: var(--ochre-bg); color: var(--coffee); font-weight: 600; }
+.wtree { display: flex; flex-direction: column; }
+.wtree-in { display: flex; flex-direction: column; gap: 1px; padding-left: 14px; }
+.wnew-btn { align-self: flex-start; margin-bottom: 4px; }
+.wfold-del { margin-left: auto; font-size: 13px; }
+.npk { max-height: 88dvh; overflow-y: auto; gap: 8px; }
+.npk-g { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 8px 0 2px; }
+.npk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.npk-i { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--cream); color: var(--text); }
+.npk-i:hover { background: var(--sand); }
+.npk-i b { font-size: 14px; font-weight: 600; }
+.npk-i span { font-size: 12.5px; color: var(--muted); }

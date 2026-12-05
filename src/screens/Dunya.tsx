@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
-import { KIND_LABEL, PageCard, PageSheet, QuickAdd, type Folder, type Kind, type Page } from '../components/Pages';
+import { pageLabel, PageCard, PageSheet, QuickAdd, type Folder, type Page } from '../components/Pages';
+import { NewPagePicker } from '../components/NewPage';
+import type { Module } from '../modules';
 import { daysBetween, iso, MONTHS, parse, today, DAY_SHORT } from '../dates';
 import { describe, weeklyRule } from '../recurrence';
 import type { Project, Task, World } from '../types';
 import { Proje } from './Proje';
 import { ago, claude, ClaudeError, loadClaude, type WorldBrief } from '../claude';
 
-// Dünya ekranı: solda dünyalar ve klasörleri, sağda seçili dünyanın Kaynak / Plan / Çekmece sekmeleri.
-
-const DEFAULT_FOLDERS = ['Bilgiler', 'Notlar', 'Linkler', 'Belgeler'];
+// Dünya ekranı: solda dünyalar; açık dünyanın altında sayfaları (Notion gibi), kullanıcının açtığı klasörler ve projeler.
+// Sağda seçili dünyanın Kaynak / Plan / Çekmece sekmeleri. Hazır klasör açılmaz; klasörü kullanıcı açar.
 const MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 type Tab = 'kaynak' | 'plan' | 'cekmece';
 
@@ -31,6 +32,8 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [edit, setEdit] = useState<Page | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
+  const [picker, setPicker] = useState<string | null | false>(false); // false = kapalı, null = klasörsüz, id = klasör
+  const [shut, setShut] = useState<Set<string>>(new Set()); // kapalı klasörler
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [changeId, setChangeId] = useState<string | null>(null);
   const [rTitle, setRTitle] = useState('');
@@ -53,13 +56,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     ]);
     setProjects((pr.data || []) as Project[]);
     if (f.error || p.error) return setErr((f.error || p.error)!.message);
-    let fs = (f.data || []) as Folder[];
-    if (fs.length === 0) {
-      const seed = [...DEFAULT_FOLDERS.map((name, i) => ({ name, sort_order: i, is_archive: false })), { name: 'Arşiv', sort_order: 99, is_archive: true }]
-        .map((x) => ({ ...x, world_id: w.id }));
-      const s = await supabase.from('plan_folders').insert(seed).select();
-      fs = (s.data || []) as Folder[];
-    }
+    const fs = (f.data || []) as Folder[];
     setFolders(fs.sort((a, b) => a.sort_order - b.sort_order));
     setPages((p.data || []) as Page[]);
   }, []);
@@ -119,10 +116,11 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const project = projects.find((x) => x.id === pid) || null;
   if (!world) return <section className="screen"><p className="muted">Dünyalar yükleniyor…</p></section>;
 
-  const newPage = async (kind: Kind) => {
-    const folder = fold && fold !== '' ? fold : null;
+  const newPage = async (m: Module, folder: string | null) => {
+    setPicker(false);
+    if (m.go === 'plan') { setTab('plan'); setPid(null); return; }
     const { data, error } = await supabase.from('plan_pages')
-      .insert({ world_id: world.id, folder_id: folder, title: KIND_LABEL[kind] === 'Not' ? 'Yeni not' : 'Yeni ' + KIND_LABEL[kind].toLocaleLowerCase('tr'), kind })
+      .insert({ world_id: world.id, folder_id: folder, title: m.id === 'note' ? 'Yeni not' : m.title, kind: m.kind, module: m.id, items: m.items || [], body: m.body || null })
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);
@@ -149,13 +147,30 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     setFolders((fs) => [...fs, data as Folder].sort((a, b) => a.sort_order - b.sort_order));
   };
 
+  // Klasörü kaldırınca içindeki sayfalar silinmez, klasörsüz olur.
+  const deleteFolder = async (f: Folder) => {
+    setPages((ps) => ps.map((p) => (p.folder_id === f.id ? { ...p, folder_id: null } : p)));
+    setFolders((fs) => fs.filter((x) => x.id !== f.id));
+    setFold('');
+    const u = await supabase.from('plan_pages').update({ folder_id: null }).eq('folder_id', f.id);
+    if (u.error) return setErr(u.error.message);
+    const d = await supabase.from('plan_folders').delete().eq('id', f.id);
+    if (d.error) setErr(d.error.message);
+  };
+
   const addProject = async (name: string) => {
+    setPicker(false);
     const { data, error } = await supabase.from('plan_projects').insert({ world_id: world.id, name }).select().single();
     if (error) return setErr(error.message);
     setProjects((ps) => [...ps, data as Project]);
     setPid((data as Project).id);
   };
 
+  const sideItem = (p: Page) => (
+    <button key={p.id} type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => setEdit(p)} title={pageLabel(p)}>
+      <Icon name={p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : 'more'} size={13} /> <span className="ellipsis">{p.title}</span>
+    </button>
+  );
   const pageCard = (p: Page) => <PageCard key={p.id} p={p} onOpen={setEdit} onToggle={toggleCheck} />;
 
   const folderObj = folders.find((f) => f.id === fold);
@@ -192,16 +207,29 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               {on && openSide && (
                 <div className="wsub">
                   <button type="button" className={fold === '' && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(''); setTab('kaynak'); setPid(null); }}><Icon name="home" size={14} /> Ana sayfa</button>
-                  {folders.map((f) => (
-                    <button key={f.id} type="button" className={fold === f.id && tab === 'kaynak' ? 'is-on' : ''} onClick={() => { setFold(f.id); setTab('kaynak'); setPid(null); }}>
-                      <Icon name={f.is_archive ? 'archive' : 'folder'} size={14} /> {f.name}
-                    </button>
-                  ))}
+                  {pages.filter((p) => !p.folder_id).map(sideItem)}
+                  {folders.map((f) => {
+                    const closed = shut.has(f.id);
+                    const inside = pages.filter((p) => p.folder_id === f.id);
+                    return (
+                      <div key={f.id} className="wtree">
+                        <button type="button" className={fold === f.id && tab === 'kaynak' && !pid ? 'is-on' : ''} aria-expanded={!closed}
+                          onClick={() => { setFold(f.id); setTab('kaynak'); setPid(null); setShut((s) => { const n = new Set(s); if (fold === f.id) { if (n.has(f.id)) n.delete(f.id); else n.add(f.id); } else n.delete(f.id); return n; }); }}>
+                          <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name={f.is_archive ? 'archive' : 'folder'} size={14} /> <span className="ellipsis">{f.name}</span> <small className="wsub-tag">{inside.length || ''}</small>
+                        </button>
+                        {!closed && <div className="wtree-in">
+                          {inside.map(sideItem)}
+                          <button type="button" className="wsub-add" onClick={() => setPicker(f.id)}><Icon name="plus" size={13} /> Sayfa</button>
+                        </div>}
+                      </div>
+                    );
+                  })}
                   {projects.map((pr) => (
                     <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => setPid(pr.id)}>
                       <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span> <small className="wsub-tag">proje</small>
                     </button>
                   ))}
+                  <button type="button" className="wsub-add" onClick={() => setPicker(null)}><Icon name="plus" size={14} /> Sayfa</button>
                   {newProject === null ? (
                     <button type="button" className="wsub-add" onClick={() => setNewProject('')}><Icon name="plus" size={14} /> Proje</button>
                   ) : (
@@ -260,6 +288,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
 
         {tab === 'kaynak' && (
           <section className="wsec">
+            <button type="button" className="btn btn-primary wnew-btn" onClick={() => setPicker(fold || null)}><Icon name="plus" size={16} /> Yeni sayfa</button>
             <div className="wfold-m chips">
               <button type="button" className={'pill pill-sm' + (fold === '' ? ' is-on' : '')} onClick={() => setFold('')}>Ana sayfa</button>
               {folders.map((f) => (
@@ -293,7 +322,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
                     ))}
                     {newPages.map((p) => (
                       <div key={p.id} className="wnew-i">
-                        <button type="button" className="ellipsis wnew-t text-btn" onClick={() => setEdit(p)}>{p.title} <small className="muted">· {KIND_LABEL[p.kind]}{p.folder_id ? ' · ' + (folders.find((f) => f.id === p.folder_id)?.name || '') : ''}</small></button>
+                        <button type="button" className="ellipsis wnew-t text-btn" onClick={() => setEdit(p)}>{p.title} <small className="muted">· {pageLabel(p)}{p.folder_id ? ' · ' + (folders.find((f) => f.id === p.folder_id)?.name || '') : ''}</small></button>
                         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => savePage({ ...p, claude_new: false })}><Icon name="check" size={13} /> Doğru</button>
                         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => { savePage({ ...p, claude_new: false }); setEdit({ ...p, claude_new: false }); }}>Değiştir</button>
                       </div>
@@ -312,7 +341,8 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               </>
             ) : (
               <>
-                <h4 className="wkh"><Icon name={folderObj?.is_archive ? 'archive' : 'folder'} size={14} /> {folderObj?.name} {folderObj?.is_archive && <span>Ana sayfada görünmez</span>}</h4>
+                <h4 className="wkh"><Icon name={folderObj?.is_archive ? 'archive' : 'folder'} size={14} /> {folderObj?.name} {folderObj?.is_archive && <span>Ana sayfada görünmez</span>}
+                  <button type="button" className="text-btn wfold-del" onClick={() => folderObj && deleteFolder(folderObj)}>Klasörü kaldır</button></h4>
                 <div className="wgrid">
                   {pages.filter((p) => p.folder_id === fold).map(pageCard)}
                   {!pages.some((p) => p.folder_id === fold) && <p className="muted small">Bu klasör boş.</p>}
@@ -320,10 +350,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
               </>
             )}
             <div className="wnewpg">
-              <span className="muted small">Yeni sayfa{folderObj ? ` (${folderObj.name})` : ''}:</span>
-              {(['note', 'checklist', 'table', 'link'] as Kind[]).map((k) => (
-                <button key={k} type="button" className="btn btn-ghost bbtn-sm" onClick={() => newPage(k)}><Icon name="plus" size={13} /> {KIND_LABEL[k]}</button>
-              ))}
+              <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setPicker(fold || null)}><Icon name="plus" size={13} /> Yeni sayfa{folderObj ? ` (${folderObj.name})` : ''}</button>
             </div>
           </section>
         )}
@@ -415,6 +442,15 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
           </section>
         )}
       </main>
+      )}
+
+      {picker !== false && (
+        <NewPagePicker
+          where={(picker && folders.find((f) => f.id === picker)?.name) || world.name}
+          onPick={(m) => newPage(m, picker || null)}
+          onProject={addProject}
+          onClose={() => setPicker(false)}
+        />
       )}
 
       {edit && (
