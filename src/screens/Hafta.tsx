@@ -104,7 +104,7 @@ function Card({
             aria-label="Metni düzelt"
           />
         ) : (
-          <span className="pc-title">
+          <span className="pc-title" title={task.claude_title ? task.title : undefined}>
             {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
             {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
             {label(task)}

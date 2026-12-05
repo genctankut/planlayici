@@ -19,7 +19,7 @@ export function Gecikenler({ onOpen }: { onOpen: (t: Task) => void }) {
         {list.map((t) => (
           <div key={t.id} className="prow">
             <span className="prow-tm mono">{shortDay(t.scheduled_date!)}{t.time_of_day && <small>{t.time_of_day.slice(0, 5)}</small>}</span>
-            <button type="button" className="prow-x" onClick={() => onOpen(t)}>
+            <button type="button" className="prow-x" onClick={() => onOpen(t)} title={t.claude_title ? t.title : undefined}>
               <b>{label(t)}</b>
               {t.area && (
                 <span className="prow-meta">

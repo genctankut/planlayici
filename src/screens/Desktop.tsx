@@ -78,7 +78,7 @@ function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
       <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
         {t.done_at && <Icon name="check" size={14} />}
       </button>
-      <button type="button" className="btask-body" onClick={() => onOpen(t)}>
+      <button type="button" className="btask-body" onClick={() => onOpen(t)} title={t.claude_title ? t.title : undefined}>
         <span className="btask-title">{label(t)}</span>
         {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
           <span className="btask-meta">

@@ -66,7 +66,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {r.time && (
           <span className="prow-tm mono">{r.time}{r.end && <small>{r.end}</small>}</span>
         )}
-        <button type="button" className="prow-x" onClick={() => t && onOpen(t)} disabled={!t}>
+        <button type="button" className="prow-x" onClick={() => t && onOpen(t)} disabled={!t} title={t && t.title !== r.title ? t.title : undefined}>
           <b>{r.title}</b>
           {t && (t.area || t.recurrence_id || (t.scheduled_date! < t0 && !t.done_at)) && (
             <span className="prow-meta">
