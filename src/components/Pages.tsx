@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Icon } from './Icon';
 import { claude, ClaudeError } from '../claude';
 import { moduleTitle } from '../modules';
+import type { Block } from './PageView';
 
 // Dünya ve Proje ekranlarının ortak sayfa (Kaynak/Notlar) parçaları.
 
@@ -20,11 +21,10 @@ export function rowsToItems(rows: string[][]): Item[] {
 }
 export const NEW_TABLE: Item[] = rowsToItems([['Sütun 1', 'Sütun 2', 'Sütun 3'], ['', '', ''], ['', '', ''], ['', '', '']]);
 
-function TableEdit({ items, onChange }: { items: Item[]; onChange: (items: Item[]) => void }) {
-  const rows = tableRows(items);
+export function TableEdit({ rows, onChange }: { rows: string[][]; onChange: (rows: string[][]) => void }) {
   const cols = Math.max(1, ...rows.map((r) => r.length));
   const grid = rows.map((r) => Array.from({ length: cols }, (_, j) => r[j] ?? ''));
-  const put = (g: string[][]) => onChange(rowsToItems(g));
+  const put = (g: string[][]) => onChange(g);
   const setCell = (i: number, j: number, v: string) => put(grid.map((r, a) => (a === i ? r.map((x, b) => (b === j ? v : x)) : r)));
   return (
     <div className="xtbl-wrap">
@@ -65,6 +65,7 @@ export interface Page {
   project_id?: string | null;
   claude_new?: boolean;
   module?: string | null;
+  blocks?: Block[] | null;
 }
 
 export const pageLabel = (p: Page) => moduleTitle(p.module) || KIND_LABEL[p.kind];
@@ -163,7 +164,7 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
             ))}
           </div>
         )}
-        {p.kind === 'table' && <TableEdit items={p.items} onChange={(items) => set({ items })} />}
+        {p.kind === 'table' && <TableEdit rows={tableRows(p.items)} onChange={(rows) => set({ items: rowsToItems(rows) })} />}
         {p.kind === 'checklist' && (
           <form className="row-gap" onSubmit={(e) => { e.preventDefault(); addItem(); }}>
             <input className="field" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="+ Madde ekle" />
