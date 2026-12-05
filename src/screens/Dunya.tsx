@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { Icon } from '../components/Icon';
 import { pageLabel, PageCard, PageSheet, QuickAdd, type Folder, type Page } from '../components/Pages';
 import { NewPagePicker } from '../components/NewPage';
+import { firstUrl, LinkChip } from '../components/LinkChip';
 import type { Module } from '../modules';
 import { daysBetween, iso, MONTHS, parse, today, DAY_SHORT } from '../dates';
 import { describe, weeklyRule } from '../recurrence';
@@ -19,7 +20,7 @@ type Tab = 'kaynak' | 'plan' | 'cekmece';
 const age = (t: Task) => daysBetween(iso(new Date([t.created_at, t.updated_at].filter(Boolean).sort().pop()!)), today());
 
 export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff } = useStore();
+  const { worlds, tasks, recurrences, update, remove, add, addWorld, addRecurrence, removeRecurrence, claudeOff } = useStore();
   const [wid, setWid] = useState<string | null>(() => { try { return localStorage.getItem('dunya-secili'); } catch { return null; } });
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
@@ -36,6 +37,7 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   const [shut, setShut] = useState<Set<string>>(new Set()); // kapalı klasörler
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [changeId, setChangeId] = useState<string | null>(null);
+  const [toTable, setToTable] = useState<string | null>(null);
   const [rTitle, setRTitle] = useState('');
   const [rDays, setRDays] = useState<number[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -88,10 +90,10 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
   };
 
   const open = tasks.filter((t) => !t.done_at && world && t.area === world.name);
-  const review = open.filter((t) => t.needs_review);
+  const review = open.filter((t) => t.needs_review || t.w_inbox).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const planDated = open.filter((t) => t.bucket === 'plan' && t.scheduled_date && !t.recurrence_id).sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!));
-  const planLoose = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.needs_review);
-  const drawer = open.filter((t) => t.bucket === 'someday' && !t.needs_review && !t.project_id).sort((a, b) => age(b) - age(a));
+  const planLoose = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.needs_review && !t.w_inbox);
+  const drawer = open.filter((t) => t.bucket === 'someday' && !t.needs_review && !t.w_inbox && !t.project_id).sort((a, b) => age(b) - age(a));
   const routines = recurrences.filter((r) => world && r.area === world.name);
   const archive = folders.find((f) => f.is_archive);
   const visiblePages = pages.filter((p) => !archive || p.folder_id !== archive.id);
@@ -165,6 +167,32 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
     setProjects((ps) => [...ps, data as Project]);
     setPid((data as Project).id);
   };
+
+  // Dünya gelen kutusu: Claude'un bu dünyaya attıkları. Sonrasını Tankut yönlendirir.
+  const done = (t: Task, patch: Partial<Task> = {}) => update(t.id, { w_inbox: false, needs_review: false, ...patch });
+  const textOf = (t: Task) => t.claude_title || t.title;
+  const toPage = async (t: Task) => {
+    const url = t.link || firstUrl(t.title);
+    const body = [t.claude_note, t.title !== textOf(t) ? t.title : '', t.notes].filter(Boolean).join('\n\n') || null;
+    const { data, error } = await supabase.from('plan_pages')
+      .insert({ world_id: world.id, folder_id: fold || null, title: textOf(t).slice(0, 120), kind: url ? 'link' : 'note', module: url ? 'link' : 'note', url, body })
+      .select().single();
+    if (error) return setErr(error.message);
+    setPages((ps) => [data as Page, ...ps]);
+    await remove(t.id);
+    setEdit(data as Page);
+  };
+  const intoPage = async (t: Task, p: Page) => {
+    const url = t.link || firstUrl(t.title);
+    const item = p.kind === 'table' ? { t: textOf(t), v: url || t.notes || '' } : { t: textOf(t) + (url ? ' ' + url : ''), done: false };
+    const np = p.kind === 'note' || p.kind === 'link'
+      ? { ...p, body: [p.body, textOf(t) + (url ? '\n' + url : '')].filter(Boolean).join('\n\n') }
+      : { ...p, items: [...p.items, item] };
+    await savePage(np);
+    await remove(t.id);
+    setToTable(null);
+  };
+  const dm = (d: string) => `${parse(d).getDate()} ${MONTHS[parse(d).getMonth()]}`;
 
   const sideItem = (p: Page) => (
     <button key={p.id} type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => setEdit(p)} title={pageLabel(p)}>
@@ -278,6 +306,55 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
           {qa && <div className="wask-a"><div className="wask-q">{qa.q}</div>{qa.a}</div>}
         </div>
 
+        {(review.length > 0 || newPages.length > 0) && (
+          <div className="wnew winbox">
+            <h4 className="wkh">Gelen kutusu · {review.length + newPages.length} <span>Claude buraya attı, sen yerleştir</span></h4>
+            {review.map((t) => {
+              const url = t.link || firstUrl(t.title);
+              return (
+                <div key={t.id} className="wnew-i winbox-i">
+                  <div className="winbox-top">
+                    <button type="button" className="ellipsis wnew-t text-btn" onClick={() => onOpen(t)} title="Düzenle">{textOf(t)}</button>
+                    {t.scheduled_date && <span className="pchip">Planda · {dm(t.scheduled_date)}{t.time_of_day ? ' ' + t.time_of_day.slice(0, 5) : ''}</span>}
+                  </div>
+                  {url && <LinkChip url={url} />}
+                  {t.claude_note && <small className="muted">{t.claude_note}</small>}
+                  {changeId === t.id ? (
+                    <div className="pchips">
+                      {worlds.map((w) => (
+                        <button key={w.id} type="button" className="pchip-btn" onClick={() => { update(t.id, { area: w.name, needs_review: false }); setChangeId(null); }}>{w.name}</button>
+                      ))}
+                    </div>
+                  ) : toTable === t.id ? (
+                    <div className="pchips">
+                      {pages.length === 0 && <small className="muted">Bu dünyada sayfa yok; "Sayfa yap" de.</small>}
+                      {pages.slice(0, 20).map((p) => (
+                        <button key={p.id} type="button" className="pchip-btn" onClick={() => intoPage(t, p)}>{p.title} <small>· {pageLabel(p)}</small></button>
+                      ))}
+                      <button type="button" className="text-btn" onClick={() => setToTable(null)}>Vazgeç</button>
+                    </div>
+                  ) : (
+                    <div className="winbox-act">
+                      <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => toPage(t)}>Sayfa yap</button>
+                      <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setToTable(t.id)}>Sayfaya / tabloya ekle</button>
+                      {!t.scheduled_date && <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => done(t, { bucket: 'plan', scheduled_date: null })}>Plana</button>}
+                      <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => done(t, t.scheduled_date ? {} : { bucket: 'someday' })}>{t.scheduled_date ? 'Tamam' : 'Çekmece'}</button>
+                      <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setChangeId(t.id)}>Başka dünya</button>
+                      <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => onOpen(t)}>Düzenle</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {newPages.map((p) => (
+              <div key={p.id} className="wnew-i">
+                <button type="button" className="ellipsis wnew-t text-btn" onClick={() => setEdit(p)}>{p.title} <small className="muted">· {pageLabel(p)}</small></button>
+                <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => savePage({ ...p, claude_new: false })}><Icon name="check" size={13} /> Tamam</button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="wtabs" role="tablist">
           {([['kaynak', 'Kaynak', visiblePages.length], ['plan', 'Plan', planDated.length + planLoose.length + routines.length], ['cekmece', 'Çekmece', drawer.length]] as [Tab, string, number][]).map(([k, l, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={'wtab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>{l} <small>{n}</small></button>
@@ -300,35 +377,6 @@ export function Dunya({ onOpen }: { onOpen: (t: Task) => void }) {
             </div>
             {fold === '' ? (
               <>
-                {(review.length > 0 || newPages.length > 0) && (
-                  <div className="wnew">
-                    <h4 className="wkh">Yeni gelenler · Claude yerleştirdi <span>Haftalık Planlama'da da görünür</span></h4>
-                    {review.map((t) => (
-                      <div key={t.id} className="wnew-i">
-                        <span className="ellipsis wnew-t">{t.title}</span>
-                        {changeId === t.id ? (
-                          <div className="pchips">
-                            {worlds.map((w) => (
-                              <button key={w.id} type="button" className="pchip-btn" onClick={() => { update(t.id, { area: w.name, needs_review: false }); setChangeId(null); }}>{w.name}</button>
-                            ))}
-                          </div>
-                        ) : (
-                          <>
-                            <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => update(t.id, { needs_review: false })}><Icon name="check" size={13} /> Doğru</button>
-                            <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>
-                          </>
-                        )}
-                      </div>
-                    ))}
-                    {newPages.map((p) => (
-                      <div key={p.id} className="wnew-i">
-                        <button type="button" className="ellipsis wnew-t text-btn" onClick={() => setEdit(p)}>{p.title} <small className="muted">· {pageLabel(p)}{p.folder_id ? ' · ' + (folders.find((f) => f.id === p.folder_id)?.name || '') : ''}</small></button>
-                        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => savePage({ ...p, claude_new: false })}><Icon name="check" size={13} /> Doğru</button>
-                        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => { savePage({ ...p, claude_new: false }); setEdit({ ...p, claude_new: false }); }}>Değiştir</button>
-                      </div>
-                    ))}
-                  </div>
-                )}
                 <h4 className="wkh"><Icon name="pin" size={13} /> Sabitlenenler</h4>
                 <div className="wgrid">
                   {visiblePages.filter((p) => p.pinned).map(pageCard)}
