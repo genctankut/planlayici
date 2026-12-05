@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
 import { claude, ClaudeError } from '../claude';
+import { moduleTitle } from '../modules';
 
 // Dünya ve Proje ekranlarının ortak sayfa (Kaynak/Notlar) parçaları.
 
@@ -12,7 +13,10 @@ export interface Page {
   body: string | null; url: string | null; items: Item[]; pinned: boolean; created_at: string; updated_at: string;
   project_id?: string | null;
   claude_new?: boolean;
+  module?: string | null;
 }
+
+export const pageLabel = (p: Page) => moduleTitle(p.module) || KIND_LABEL[p.kind];
 
 export const KIND_LABEL: Record<Kind, string> = { note: 'Not', checklist: 'Checklist', table: 'Tablo', link: 'Link' };
 export function PageBody({ p }: { p: Page }) {
@@ -69,7 +73,7 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
     <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && (onSave(p), onClose())}>
       <div className="sheet wsheet" role="dialog" aria-label="Sayfa">
         <div className="sheet-head">
-          <span className="pchip">{KIND_LABEL[p.kind]}</span>
+          <span className="pchip">{pageLabel(p)}</span>
           <div className="row-gap">
             <button type="button" className={'icon-btn' + (p.pinned ? ' is-on' : '')} aria-pressed={p.pinned} aria-label="Sabitle" title="Sabitle" onClick={() => set({ pinned: !p.pinned })}><Icon name="pin" size={18} /></button>
             <button type="button" className="icon-btn" aria-label="Sil" title="Sil" onClick={() => onDelete(p)}><Icon name="trash" size={18} /></button>
@@ -151,7 +155,7 @@ export function PageCard({ p, onOpen, onToggle }: { p: Page; onOpen: (p: Page) =
       <h3 className="wpg-h">
         {p.pinned && <Icon name="pin" size={13} />}
         <span className="ellipsis">{p.title}</span>
-        <span className="wpg-ty">{KIND_LABEL[p.kind]}</span>
+        <span className="wpg-ty">{pageLabel(p)}</span>
       </h3>
       {p.kind === 'checklist' ? (
         <div className="wpg-cl" onClick={(e) => e.stopPropagation()}>
