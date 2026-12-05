@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
-import { NEW_TABLE, pageLabel, PageSheet, QuickAdd, type Folder, type Page } from '../components/Pages';
+import { pageLabel, QuickAdd, type Folder, type Page } from '../components/Pages';
+import { flatten, moduleBlocks, PageView } from '../components/PageView';
 import { NewPagePicker } from '../components/NewPage';
 import { TaskRow } from '../components/TaskRow';
 import { BASICS, type Module } from '../modules';
@@ -143,7 +144,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     if (m.go === 'plan') { setTab('takvim'); setPid(null); return; }
     if (m.go === 'project') { setPlus('project'); setName(''); return; }
     const { data, error } = await supabase.from('plan_pages')
-      .insert({ world_id: world.id, folder_id: plusFolder, title: m.id === 'note' ? 'Yeni not' : m.title, kind: m.kind, module: m.id, items: m.id === 'table' ? NEW_TABLE : m.items || [], body: m.body || null })
+      .insert((() => { const blocks = moduleBlocks(m, false); const f = flatten(blocks); return { world_id: world.id, folder_id: plusFolder, title: BASICS.some((b) => b.id === m.id) ? '' : m.title, kind: m.kind, module: m.id, blocks, items: f.items, body: f.body || null }; })())
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);
@@ -151,7 +152,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     setTab('notlar');
   };
   const savePage = async (p: Page) => {
-    const patch = { title: p.title.trim() || 'Adsız', folder_id: p.folder_id, body: p.body, url: p.url, items: p.items, pinned: p.pinned, claude_new: false, updated_at: new Date().toISOString() };
+    const patch = { title: p.title.trim(), folder_id: p.folder_id, body: p.body, url: p.url, items: p.items, blocks: p.blocks ?? null, pinned: p.pinned, claude_new: false, updated_at: new Date().toISOString() };
     setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
     const { error } = await supabase.from('plan_pages').update(patch).eq('id', p.id);
     if (error) setErr(error.message);
@@ -239,7 +240,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const sideItem = (p: Page) => (
     <div key={p.id} className="wrow">
       <button type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => openPage(p)} title={pageLabel(p)}>
-        <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
+        <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title || 'Başlıksız'}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
       </button>
       {dots('p:' + p.id, p.title, pageActs(p))}
     </div>
@@ -248,7 +249,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     <div key={p.id} className="wrow wnote-r">
       <button type="button" className="wnote" onClick={() => openPage(p)}>
         <Icon name={pageIcon(p)} size={15} />
-        <span className="wnote-t ellipsis">{p.title}</span>
+        <span className="wnote-t ellipsis">{p.title || 'Başlıksız'}</span>
         {p.claude_new && <span className="wnew-tag">yeni</span>}
         <small className="muted">{pageLabel(p)} · {dm(p.updated_at.slice(0, 10))}</small>
       </button>
@@ -266,7 +267,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
           return (
             <div key={w.id} className="wside-grp">
               <button type="button" className={'wb' + (on ? ' is-on' : '')} aria-expanded={on ? openSide : undefined}
-                onClick={() => { if (on && !pid) setOpenSide(!openSide); else { setWid(w.id); setOpenSide(true); } setPid(null); }}>
+                onClick={() => { if (on && !pid && !edit) setOpenSide(!openSide); else { setWid(w.id); setOpenSide(true); } setPid(null); setEdit(null); }}>
                 {on && <Icon name={openSide ? 'down' : 'right'} size={14} />}
                 <span className="ellipsis">{w.name}</span>
                 {(counts.get(w.name) || 0) > 0 && <span className="wb-c">{counts.get(w.name)}</span>}
@@ -291,7 +292,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                     );
                   })}
                   {projects.map((pr) => (
-                    <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => setPid(pr.id)}>
+                    <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => { setEdit(null); setPid(pr.id); }}>
                       <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span>
                     </button>
                   ))}
@@ -310,7 +311,9 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
         )}
       </nav>
 
-      {project ? (
+      {edit ? (
+        <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={folders} where={world.name} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
+      ) : project ? (
         <Proje key={project.id} world={world} project={project} onOpen={onOpen} onChange={(np) => setProjects((ps) => ps.map((x) => (x.id === np.id ? np : x)))} onBack={() => setPid(null)} />
       ) : (
       <main className="wmain">
@@ -542,9 +545,6 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
         />
       )}
 
-      {edit && (
-        <PageSheet key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={folders} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
-      )}
     </div>
   );
 }
