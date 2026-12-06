@@ -351,6 +351,9 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     if (error) setErr(error.message);
   };
 
+  const atHome = !edit && !pid;
+  const goHome = () => { setEdit(null); setPid(null); setOpenSide(true); setTab('gorev'); };
+
   const sideNav = (
       <nav className="wside" aria-label="Dünyalar">
         <span className="wside-h">Dünyalar</span>
@@ -358,14 +361,27 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
           const on = w.id === world.id;
           return (
             <div key={w.id} className="wside-grp">
-              <button type="button" className={'wb' + (on ? ' is-on' : '')} aria-expanded={on ? openSide : undefined}
-                onClick={() => { if (on && !pid && !edit) setOpenSide(!openSide); else { setWid(w.id); setOpenSide(true); } setPid(null); setEdit(null); }}>
-                {on && <Icon name={openSide ? 'down' : 'right'} size={14} />}
-                <span className="ellipsis">{w.name}</span>
-                {(counts.get(w.name) || 0) > 0 && <span className="wb-c">{counts.get(w.name)}</span>}
-              </button>
+              <div className="wb-row">
+                {on && (
+                  <button type="button" className="wb-tog" aria-label={openSide ? `${w.name} menüsünü kapat` : `${w.name} menüsünü aç`} aria-expanded={openSide} onClick={() => setOpenSide(!openSide)}>
+                    <Icon name={openSide ? 'down' : 'right'} size={14} />
+                  </button>
+                )}
+                {/* Dünya adına tıklamak hep o dünyanın ana ekranını açar; ok yalnızca alt menüyü açıp kapatır. */}
+                <button type="button" className={'wb' + (on ? ' is-on' : '')} aria-current={on && atHome ? 'page' : undefined}
+                  onClick={() => { setWid(w.id); goHome(); }}>
+                  <span className="ellipsis">{w.name}</span>
+                  {(counts.get(w.name) || 0) > 0 && <span className="wb-c">{counts.get(w.name)}</span>}
+                </button>
+              </div>
               {on && openSide && (
                 <div className="wsub">
+                  {/* Ana sayfa: sabit, hep en üstte; sürüklenmez, sıralanmaz. */}
+                  <div className="wrow wsec-h whome">
+                    <button type="button" className={'wsec-b' + (atHome ? ' is-on' : '')} onClick={goHome}>
+                      <Icon name="home" size={14} /> <span>Ana sayfa</span>
+                    </button>
+                  </div>
                   {/* Görevler, Plan, sayfalar, listeler, klasörler, projeler aynı seviyede; sürükleyip sıralanır. */}
                   {sideTop.map((k) => {
                     if (k === 'gorev' || k === 'plan') {
