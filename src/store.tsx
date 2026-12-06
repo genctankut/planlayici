@@ -12,7 +12,8 @@ export interface Settings {
   weather_lon: number;
   weather_place: string;
 }
-const DEFAULT_SETTINGS: Settings = { calendar_ids: [], weather_lat: 41.0082, weather_lon: 28.9784, weather_place: 'İstanbul' };
+// Hava durumu: Ankara (Tankut Ankara'da yaşıyor, 6 Ara).
+const DEFAULT_SETTINGS: Settings = { calendar_ids: [], weather_lat: 39.9334, weather_lon: 32.8597, weather_place: 'Ankara' };
 
 export interface NewTask {
   title: string;
@@ -186,7 +187,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRecurrences(recs);
     const pending = all.filter((x) => x.bucket === 'inbox' && !x.done_at && !x.claude_at && !tried.current.has(x.id)).map((x) => x.id);
     if (pending.length && !offRef.current) void classify(pending);
-    if (set.data) setSettings({ ...DEFAULT_SETTINGS, ...(set.data as Partial<Settings>) });
+    if (set.data) {
+      const st = { ...DEFAULT_SETTINGS, ...(set.data as Partial<Settings>) };
+      // Eski varsayılan İstanbul kaldıysa Ankara'ya çevir ve kaydet.
+      if (st.weather_place === 'İstanbul' && Math.abs(st.weather_lat - 41.0082) < 0.001) {
+        Object.assign(st, { weather_lat: DEFAULT_SETTINGS.weather_lat, weather_lon: DEFAULT_SETTINGS.weather_lon, weather_place: 'Ankara' });
+        void supabase.from('plan_settings').update({ weather_lat: st.weather_lat, weather_lon: st.weather_lon, weather_place: 'Ankara' }).eq('weather_place', 'İstanbul');
+      }
+      setSettings(st);
+    }
     setLoading(false);
   }, [generate, classify]);
   reloadRef.current = reload;
