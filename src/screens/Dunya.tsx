@@ -33,6 +33,17 @@ function Drag({ id, children }: { id: string; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
   return <div ref={setNodeRef} {...listeners} {...attributes} role={undefined} tabIndex={undefined} className={'wdrag' + (isDragging ? ' is-dragging' : '')}>{children}</div>;
 }
+// Sol menü öğesi: hem sürüklenir (yer değiştirir) hem üstüne bırakılır (görev ya da başka öğe).
+function SideDnd({ k, className, children }: { k: string; className?: string; children: ReactNode }) {
+  const drag = useDraggable({ id: 'side:' + k });
+  const drop = useDroppable({ id: 'to:' + k });
+  return (
+    <div ref={(n) => { drag.setNodeRef(n); drop.setNodeRef(n); }} {...drag.listeners} {...drag.attributes} role={undefined} tabIndex={undefined}
+      className={(className || '') + (drop.isOver && !drag.isDragging ? ' is-over' : '') + (drag.isDragging ? ' is-dragging' : '')}>
+      {children}
+    </div>
+  );
+}
 function Drop({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return <div ref={setNodeRef} className={(className || '') + (isOver ? ' is-over' : '')}>{children}</div>;
@@ -72,6 +83,8 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [qa, setQa] = useState<{ q: string; a: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [dragT, setDragT] = useState<Task | null>(null);
+  const [dragS, setDragS] = useState<string | null>(null); // sürüklenen sol menü öğesinin adı
+  const [order, setOrder] = useState<string[]>([]); // sol menü sırası: gorev, plan, f:id, p:id, pr:id
   const [flash, setFlash] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -89,11 +102,13 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
 
   const load = useCallback(async (w: World) => {
     setErr(null);
-    const [f, p, pr] = await Promise.all([
+    const [f, p, pr, wo] = await Promise.all([
       supabase.from('plan_folders').select('*').eq('world_id', w.id).order('sort_order'),
       supabase.from('plan_pages').select('*').eq('world_id', w.id).is('project_id', null).order('updated_at', { ascending: false }),
-      supabase.from('plan_projects').select('*').eq('world_id', w.id).eq('archived', false).order('created_at')
+      supabase.from('plan_projects').select('*').eq('world_id', w.id).eq('archived', false).order('created_at'),
+      supabase.from('plan_worlds').select('side_order').eq('id', w.id).maybeSingle()
     ]);
+    setOrder(((wo.data as { side_order?: string[] | null } | null)?.side_order) || []);
     setProjects((pr.data || []) as Project[]);
     if (f.error || p.error) return setErr((f.error || p.error)!.message);
     setFolders(((f.data || []) as Folder[]).sort((a, b) => a.sort_order - b.sort_order));
@@ -261,13 +276,11 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const folderActs = (f: Folder): Act[] => [
     ['Sayfa ekle', () => openPlus(f.id)],
     ['Yeniden adlandır', () => setRename({ id: f.id, name: f.name })],
-    secOf(f) === 'gorev' ? ['Plan altına taşı', () => moveSec('plan_folders', f.id, 'plan')] : ['Görevler altına taşı', () => moveSec('plan_folders', f.id, 'gorev')],
     ['Klasörü kaldır (sayfalar kalır)', () => deleteFolder(f), true]
   ];
   const pageActs = (p: Page): Act[] => [
     ...folders.filter((f) => f.id !== p.folder_id).map((f): Act => [`${f.name} klasörüne taşı`, () => movePage(p, f.id)]),
     ...(p.folder_id ? [['Klasörden çıkar', () => movePage(p, null)] as Act] : []),
-    ...(!p.folder_id ? [secOf(p) === 'gorev' ? ['Plan altına taşı', () => moveSec('plan_pages', p.id, 'plan')] as Act : ['Görevler altına taşı', () => moveSec('plan_pages', p.id, 'gorev')] as Act] : []),
     ['Sayfayı sil', () => { if (window.confirm(`"${p.title}" silinsin mi?`)) deletePage(p); }, true]
   ];
   const folderName = (f: Folder) => rename?.id === f.id ? (
@@ -290,12 +303,12 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
 
   const pageIcon = (p: Page) => (p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : p.kind === 'table' ? 'table' : 'doc');
   const sideItem = (p: Page) => (
-    <Drop key={p.id} id={'page:' + p.id} className="wrow">
+    <SideDnd key={p.id} k={'p:' + p.id} className="wrow">
       <button type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => openPage(p)} title={pageLabel(p)}>
         <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title || 'Başlıksız'}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
       </button>
       {dots('p:' + p.id, p.title, pageActs(p))}
-    </Drop>
+    </SideDnd>
   );
   const noteRow = (p: Page) => (
     <div key={p.id} className="wrow wnote-r">
@@ -309,12 +322,47 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     </div>
   );
   const loosePages = pages.filter((p) => !p.folder_id);
+  const allTop = ['gorev', 'plan', ...folders.map((f) => 'f:' + f.id), ...loosePages.map((p) => 'p:' + p.id), ...projects.map((x) => 'pr:' + x.id)];
+  const sideTop = [...order.filter((k) => allTop.includes(k)), ...allTop.filter((k) => !order.includes(k))];
+  const oi = (k: string) => { const i = order.indexOf(k); return i < 0 ? 1e6 : i; };
+  const childPages = (fid: string) => pages.filter((p) => p.folder_id === fid).sort((a, b) => oi('p:' + a.id) - oi('p:' + b.id));
+  const sideLabel = (k: string) => k === 'gorev' ? 'Görevler' : k === 'plan' ? 'Plan'
+    : k.startsWith('p:') ? pages.find((x) => 'p:' + x.id === k)?.title || 'Sayfa'
+    : k.startsWith('f:') ? folders.find((x) => 'f:' + x.id === k)?.name || 'Klasör' : projects.find((x) => 'pr:' + x.id === k)?.name || 'Proje';
+  // a öğesini o'nun yerine taşır; sayfa bir klasörün üstüne bırakılırsa klasöre girer.
+  const reorderSide = async (a: string, o: string) => {
+    if (a === o) return;
+    const pg = a.startsWith('p:') ? pages.find((x) => 'p:' + x.id === a) : null;
+    if (pg && o.startsWith('f:')) { await movePage(pg, o.slice(2)); setShut((x) => { const n = new Set(x); n.delete(o.slice(2)); return n; }); return; }
+    const oPage = o.startsWith('p:') ? pages.find((x) => 'p:' + x.id === o) : null;
+    if (!pg && oPage?.folder_id) o = 'f:' + oPage.folder_id; // klasör, proje, başlık klasörün içine girmez
+    if (pg && (pg.folder_id ?? null) !== (oPage?.folder_id ?? null)) await movePage(pg, oPage?.folder_id ?? null);
+    const flat: string[] = [];
+    for (const k of sideTop) { flat.push(k); if (k.startsWith('f:')) flat.push(...childPages(k.slice(2)).map((x) => 'p:' + x.id)); }
+    const from = flat.indexOf(a), to = flat.indexOf(o);
+    if (from < 0 || to < 0) return;
+    const next = flat.filter((k) => k !== a);
+    next.splice(next.indexOf(o) + (from < to ? 1 : 0), 0, a);
+    setOrder(next);
+    const { error } = await supabase.from('plan_worlds').update({ side_order: next }).eq('id', world.id);
+    if (error) setErr(error.message);
+  };
 
   return (
     <DndContext sensors={sensors}
-      onDragStart={(e) => setDragT(tasks.find((t) => t.id === e.active.id) || null)}
-      onDragCancel={() => setDragT(null)}
-      onDragEnd={(e) => { const t = tasks.find((x) => x.id === e.active.id); setDragT(null); if (t && e.over) dropTask(t, String(e.over.id)); }}>
+      onDragStart={(e) => { const id = String(e.active.id); if (id.startsWith('side:')) setDragS(sideLabel(id.slice(5))); else setDragT(tasks.find((t) => t.id === id) || null); }}
+      onDragCancel={() => { setDragT(null); setDragS(null); }}
+      onDragEnd={(e) => {
+        const id = String(e.active.id), to = e.over ? String(e.over.id) : '';
+        setDragT(null); setDragS(null);
+        if (!to) return;
+        if (id.startsWith('side:')) { if (to.startsWith('to:')) reorderSide(id.slice(5), to.slice(3)); return; }
+        const t = tasks.find((x) => x.id === id);
+        if (!t) return;
+        // Sol menü: sayfaya ya da Görevler/Plan başlığına bırakma
+        const dest = to === 'to:gorev' ? 'sec:gorev' : to === 'to:plan' ? 'sec:plan' : to.startsWith('to:p:') ? 'page:' + to.slice(5) : to.startsWith('to:') ? '' : to;
+        if (dest) dropTask(t, dest);
+      }}>
     <div className="wapp">
       <nav className="wside" aria-label="Dünyalar">
         <span className="wside-h">Dünyalar</span>
@@ -330,44 +378,47 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               </button>
               {on && openSide && (
                 <div className="wsub">
-                  {/* İki sabit başlık: Görevler ve Plan. Altına sayfa, liste, klasör biz ekleriz. */}
-                  {(['gorev', 'plan'] as Sec[]).map((sec) => (
-                    <div key={sec} className="wsec">
-                      <Drop id={'sec:' + sec} className="wrow wsec-h">
-                        <button type="button" className={'wsec-b' + (!edit && !pid && tab === (sec === 'gorev' ? 'gorev' : 'takvim') ? ' is-on' : '')}
-                          onClick={() => { setEdit(null); setPid(null); setTab(sec === 'gorev' ? 'gorev' : 'takvim'); }}>
-                          <Icon name={sec === 'gorev' ? 'check' : 'week'} size={14} /> <span>{sec === 'gorev' ? 'Görevler' : 'Plan'}</span>
-                        </button>
-                        <button type="button" className="wsec-add" aria-label={(sec === 'gorev' ? 'Görevler' : 'Plan') + ' altına ekle'} title="Altına ekle" onClick={() => openPlus(null, sec)}><Icon name="plus" size={13} /></button>
-                      </Drop>
-                      <div className="wsec-in">
-                        {loosePages.filter((p) => secOf(p) === sec).map(sideItem)}
-                        {folders.filter((f) => secOf(f) === sec).map((f) => {
-                          const closed = shut.has(f.id);
-                          return (
-                            <div key={f.id} className="wtree">
-                              {folderName(f) || (
-                                <div className="wrow">
-                                  <button type="button" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
-                                    <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
-                                  </button>
-                                  {dots('f:' + f.id, f.name, folderActs(f))}
-                                </div>
-                              )}
-                              {!closed && <div className="wtree-in">{pages.filter((p) => p.folder_id === f.id).map(sideItem)}</div>}
-                            </div>
-                          );
-                        })}
-                        {sec === 'plan' && <>
-                  {projects.map((pr) => (
-                    <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => { setEdit(null); setPid(pr.id); }}>
-                      <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span>
-                    </button>
-                  ))}
-                        </>}
+                  {/* Görevler, Plan, sayfalar, listeler, klasörler, projeler aynı seviyede; sürükleyip sıralanır. */}
+                  {sideTop.map((k) => {
+                    if (k === 'gorev' || k === 'plan') {
+                      const tb = k === 'gorev' ? 'gorev' : 'takvim';
+                      return (
+                        <SideDnd key={k} k={k} className="wrow wsec-h">
+                          <button type="button" className={'wsec-b' + (!edit && !pid && tab === tb ? ' is-on' : '')} onClick={() => { setEdit(null); setPid(null); setTab(tb); }}>
+                            <Icon name={k === 'gorev' ? 'check' : 'week'} size={14} /> <span>{k === 'gorev' ? 'Görevler' : 'Plan'}</span>
+                          </button>
+                        </SideDnd>
+                      );
+                    }
+                    if (k.startsWith('p:')) { const pg = pages.find((x) => 'p:' + x.id === k); return pg ? sideItem(pg) : null; }
+                    if (k.startsWith('pr:')) {
+                      const pr = projects.find((x) => 'pr:' + x.id === k);
+                      return pr ? (
+                        <SideDnd key={k} k={k} className="wrow">
+                          <button type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => { setEdit(null); setPid(pr.id); }}>
+                            <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span>
+                          </button>
+                        </SideDnd>
+                      ) : null;
+                    }
+                    const f = folders.find((x) => 'f:' + x.id === k);
+                    if (!f) return null;
+                    const closed = shut.has(f.id);
+                    return (
+                      <div key={k} className="wtree">
+                        {folderName(f) || (
+                          <SideDnd k={k} className="wrow">
+                            <button type="button" aria-expanded={!closed} onClick={() => setShut((x) => { const n = new Set(x); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
+                              <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
+                            </button>
+                            {dots('f:' + f.id, f.name, folderActs(f))}
+                          </SideDnd>
+                        )}
+                        {!closed && <div className="wtree-in">{childPages(f.id).map(sideItem)}</div>}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
+                  <button type="button" className="wsub-add" onClick={() => openPlus()} aria-label="Ekle" title="Ekle"><Icon name="plus" size={14} /></button>
                 </div>
               )}
             </div>
@@ -640,7 +691,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
 
       {flash && <div className="wflash" role="status">{flash}</div>}
     </div>
-    <DragOverlay>{dragT ? <div className="pc pc-lifted"><span className="pc-title">{dragT.title}</span></div> : null}</DragOverlay>
+    <DragOverlay>{dragT || dragS ? <div className="pc pc-lifted"><span className="pc-title">{dragT ? dragT.title : dragS}</span></div> : null}</DragOverlay>
     </DndContext>
   );
 }
