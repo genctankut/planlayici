@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { LinkChip } from './LinkChip';
 import { NewPagePicker } from './NewPage';
 import { Sheet } from './Sheet';
+import { Places, type Place } from './Places';
 import { NEW_TABLE, rowsToItems, tableRows, type Folder, type Item, type Page } from './Pages';
 import type { Module } from '../modules';
 
@@ -14,7 +15,8 @@ export type Block =
   | { id: string; type: 'h'; v: string }
   | { id: string; type: 'todo'; items: { t: string; done?: boolean }[] }
   | { id: string; type: 'table'; rows: string[][] }
-  | { id: string; type: 'link'; url: string; v: string };
+  | { id: string; type: 'link'; url: string; v: string }
+  | { id: string; type: 'places'; items: Place[] };
 type BType = Block['type'];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -25,6 +27,7 @@ const make = (type: BType): Block => {
     case 'todo': return { id: uid(), type, items: [{ t: '' }] };
     case 'table': return { id: uid(), type, rows: tableRows(NEW_TABLE) };
     case 'link': return { id: uid(), type, url: '', v: '' };
+    case 'places': return { id: uid(), type, items: [] };
   }
 };
 
@@ -38,12 +41,15 @@ function fromKind(kind: Page['kind'], items: Item[], body: string | null, url: s
   if (!out.length || out[out.length - 1].type !== 'text') out.push({ id: uid(), type: 'text', v: '' });
   return out;
 }
-export const blocksOf = (p: Page): Block[] => (p.blocks?.length ? p.blocks : fromKind(p.kind, p.items || [], p.body, p.url));
+export const blocksOf = (p: Page): Block[] => (p.blocks?.length
+  ? p.blocks.map((b) => (b.type === 'places' ? { ...b, items: b.items.map((x) => ({ ...x, busy: false })) } : b))
+  : fromKind(p.kind, p.items || [], p.body, p.url));
 export function moduleBlocks(m: Module, withHead = true): Block[] {
   if (m.id === 'note') return [make('text')];
   if (m.id === 'checklist') return [make('todo'), make('text')];
   if (m.id === 'table') return [make('table'), make('text')];
   if (m.id === 'link') return [make('link'), make('text')];
+  if (m.id === 'places') return [...(withHead ? [{ id: uid(), type: 'h', v: m.title } as Block] : []), make('places'), make('text')];
   const head: Block[] = withHead ? [{ id: uid(), type: 'h', v: m.title }] : [];
   return [...head, ...fromKind(m.kind, m.items || [], m.body || null, null)];
 }
@@ -55,6 +61,7 @@ export function flatten(blocks: Block[]): { body: string; items: Item[]; url: st
   let url: string | null = null;
   for (const b of blocks) {
     if (b.type === 'text' || b.type === 'h') { if (b.v.trim()) lines.push(b.v); }
+    else if (b.type === 'places') { lines.push(...b.items.map((x) => [x.done ? '[x]' : '[ ]', x.name, x.kind, x.loc, x.note, x.url].filter(Boolean).join(' — '))); items ??= b.items.map((x) => ({ t: x.name || x.url, v: [x.kind, x.loc].filter(Boolean).join(' · '), done: !!x.done })); }
     else if (b.type === 'todo') { lines.push(...b.items.filter((i) => i.t.trim()).map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t}`)); items ??= b.items.map((i) => ({ t: i.t, done: !!i.done })); }
     else if (b.type === 'table') { lines.push(...b.rows.map((r) => r.join(' | '))); items ??= rowsToItems(b.rows); }
     else if (b.type === 'link') { if (b.url) { lines.push(b.url); url ??= b.url; } if (b.v.trim()) lines.push(b.v); }
@@ -73,6 +80,7 @@ const ADD: [BType, string, string][] = [
   ['h', 'Başlık', 'Bölüm başlığı'],
   ['todo', 'Yapılacaklar', 'İşaretlenen maddeler'],
   ['table', 'Tablo', 'Excel gibi satır ve sütun'],
+  ['places', 'Yerler (Maps)', 'Maps linki: ad, tür, konum, not, gidildi'],
   ['link', 'Link', 'Adres ve not']
 ];
 
@@ -194,6 +202,8 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose }: {
         );
       case 'table':
         return <Sheet rows={b.rows} onChange={(rows) => put(b.id, { rows })} />;
+      case 'places':
+        return <Places items={b.items} onChange={(fn) => setBlocks((bs) => bs.map((x) => (x.id === b.id && x.type === 'places' ? { ...x, items: fn(x.items) } : x)))} />;
       case 'link':
         return (
           <div className="pv-link">
