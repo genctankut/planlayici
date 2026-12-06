@@ -7,7 +7,7 @@ import type { Block } from './PageView';
 // Dünya ve Proje ekranlarının ortak sayfa (Kaynak/Notlar) parçaları.
 
 export type Kind = 'note' | 'checklist' | 'table' | 'link';
-export interface Folder { id: string; world_id: string; name: string; is_archive: boolean; sort_order: number }
+export interface Folder { id: string; world_id: string; name: string; is_archive: boolean; sort_order: number; section?: string | null }
 export interface Item { t: string; done?: boolean; v?: string; c?: string[] }
 
 // Tablo: items[0] başlık satırı, her satırın hücreleri c'de. Eski (ad/değer) tablolar açılınca bu biçime çevrilir.
@@ -66,6 +66,7 @@ export interface Page {
   claude_new?: boolean;
   module?: string | null;
   blocks?: Block[] | null;
+  section?: string | null; // sol menüde 'gorev' (Görevler) ya da 'plan' (Plan, varsayılan)
 }
 
 export const pageLabel = (p: Page) => moduleTitle(p.module) || KIND_LABEL[p.kind];

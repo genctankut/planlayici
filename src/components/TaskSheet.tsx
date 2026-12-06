@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Bucket, Task } from '../types';
 import { useStore } from '../store';
 import { addDays, today, DAY_SHORT } from '../dates';
-import { weeklyRule } from '../recurrence';
+import { RepeatPick } from './RepeatPick';
 import { Icon } from './Icon';
 import { firstUrl, LinkChip } from './LinkChip';
 import { supabase } from '../supabase';
@@ -48,14 +48,14 @@ const DESTS: [Dest, string][] = [
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { update, remove, addRecurrence, worlds } = useStore();
   const [title, setTitle] = useState('');
-  const [repeatDays, setRepeatDays] = useState<number[]>([]);
+  const [repeatRule, setRepeatRule] = useState<string | null>(null);
   const [showRepeat, setShowRepeat] = useState(false);
   const [lists, setLists] = useState<{ id: string; title: string; world: string; blocks: Block[] }[] | null>(null);
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
-      setRepeatDays([]);
+      setRepeatRule(null);
       setShowRepeat(false);
       setLists(null);
     }
@@ -138,18 +138,11 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
               </button>
             ) : (
               <>
-                <div className="label">Hangi günler tekrarlasın?</div>
-                <div className="chips">
-                  {DAY_SHORT.map((d, i) => (
-                    <button key={d} type="button" className={'pill pill-sm' + (repeatDays.includes(i) ? ' is-on' : '')}
-                      onClick={() => setRepeatDays((r) => (r.includes(i) ? r.filter((x) => x !== i) : [...r, i]))}>
-                      {d}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="btn btn-primary" disabled={!repeatDays.length}
+                <div className="label">Ne sıklıkla tekrarlasın?</div>
+                <RepeatPick onChange={setRepeatRule} />
+                <button type="button" className="btn btn-primary" disabled={!repeatRule}
                   onClick={async () => {
-                    await addRecurrence({ title: task.title, area: task.area, rrule: weeklyRule(repeatDays), time_of_day: task.time_of_day });
+                    await addRecurrence({ title: task.title, area: task.area, rrule: repeatRule!, time_of_day: task.time_of_day });
                     await remove(task.id);
                     onClose();
                   }}>
