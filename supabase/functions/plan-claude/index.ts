@@ -250,7 +250,7 @@ Karar kuralları:
 - Uygulama Apple Anımsatıcılar gibi çalışır: yakalananların çoğu yapılacak iştir (kind=task). Emin değilsen task seç.
 - kind=resource: yalnızca açıkça yapılacak değil, saklanacak bilgi ise (tarif, fikir notu, bilgi, saklanacak link). Dünyanın Notlar bölümüne not olarak konur.
 - kind=project_task: açık projelerden birine ait iş; project_id ver.
-- world: listedeki adlardan biri. Hiçbiri uymuyorsa boş bırak.
+- world: listedeki adlardan biri. Hiçbiri uymuyorsa boş bırak. Kısaltma: "Bold" (ör. "Bold post at", "Bold toplantı") her zaman Bold Union dünyasıdır.
 - title: kısa, anlaşılır başlık; kullanıcının dilini koru, tarih/saat ifadesini başlıktan çıkar.
 - summary: link içeriği verildiyse 1-2 cümle özet; yoksa boş. Mekan (restoran, kafe, bar…) ise özetin ilk satırı "Kategori: …" olsun (ör. Kahvaltı, Kahve, Restoran, Meyhane, Tatlı, Bar; şehir/semt biliniyorsa ekle). Yemek tarifi ise ilk satır "Tür: …" olsun (ör. Çorba, Ana yemek, Tatlı, Salata, Hamur işi).
 - confident: dünya ve tür konusunda gerçekten eminsen true. Kararsızsan false; kullanıcı onaylar.`;
@@ -258,6 +258,9 @@ Karar kuralları:
 
   const r = await callClaude(ctx.uid, { system, user, schema: CLASSIFY_SCHEMA, maxTokens: 3000 });
 
+  // Kısaltma kuralı: "bold" geçen not Bold Union'a gider (Claude boş bıraksa da).
+  const alias = /(^|[^\p{L}])bold([^\p{L}]|$)/iu.test(text) ? ctx.worlds.find((w) => w.name === 'Bold Union') : undefined;
+  if (alias && !r.world) { r.world = alias.name; r.confident = true; }
   const world = ctx.worlds.find((w) => w.name === r.world) ?? null;
   const project = r.kind === 'project_task' ? ctx.projects.find((p) => p.id === r.project_id) ?? null : null;
   const confident = !!r.confident && (!!world || !!project);

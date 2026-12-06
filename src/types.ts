@@ -70,3 +70,13 @@ export interface WorkEvent {
 
 // İlk açılışta dünya yoksa bunlar eklenir (sonra uygulamadan yenisi açılabilir).
 export const DEFAULT_WORLDS = ['İş', 'Ev', 'Aile', 'Araba', 'Bold Union', 'Seyahat', 'Spor', 'Alışveriş', 'Uygulamalar', 'Stil', 'Instagram'];
+
+// Kısaltmalar: başlıkta geçen kelime dünyayı belli eder (ör. "Bold post at" → Bold Union).
+// Dünyası seçilmeden eklenen işlere uygulanır; Claude sınıflandırmasında da aynı kural var.
+export const WORLD_ALIASES: { world: string; re: RegExp }[] = [
+  { world: 'Bold Union', re: /(^|[^\p{L}])bold([^\p{L}]|$)/iu }
+];
+export function guessWorld(text: string, worlds: string[]): string | null {
+  const hit = WORLD_ALIASES.find((a) => a.re.test(text) && worlds.includes(a.world));
+  return hit ? hit.world : null;
+}

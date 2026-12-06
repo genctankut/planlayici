@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { claude, ClaudeError } from './claude';
 import { supabase } from './supabase';
 import type { Bucket, Recurrence, Task, WorkEvent, World } from './types';
-import { DEFAULT_WORLDS } from './types';
+import { DEFAULT_WORLDS, guessWorld } from './types';
 import { addDays, iso, parse, today } from './dates';
 import { datesToGenerate } from './recurrence';
 
@@ -228,7 +228,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       title: n.title,
       bucket: n.bucket,
       scheduled_date: n.scheduled_date ?? null,
-      area: n.area ?? null,
+      area: n.area ?? (n.bucket === 'inbox' ? null : guessWorld(n.title, worlds.map((w) => w.name))),
       link: n.link ?? null,
       time_of_day: n.time_of_day ?? null,
       ...(n.plan_week ? { plan_week: n.plan_week } : {}),
@@ -245,7 +245,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setTasks((ts) => [...ts, data as Task]);
     if (row.bucket === 'inbox') void classify([(data as Task).id]);
     return data as Task;
-  }, [classify]);
+  }, [classify, worlds]);
 
   const update = useCallback(async (id: string, patch: Partial<Task>) => {
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
