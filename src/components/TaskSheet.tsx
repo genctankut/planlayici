@@ -50,11 +50,13 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   const [title, setTitle] = useState('');
   const [repeatRule, setRepeatRule] = useState<string | null>(null);
   const [showRepeat, setShowRepeat] = useState(false);
+  const [time, setTime] = useState('');
   const [lists, setLists] = useState<{ id: string; title: string; world: string; blocks: Block[] }[] | null>(null);
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
+      setTime(task.time_of_day ? task.time_of_day.slice(0, 5) : '');
       setRepeatRule(null);
       setShowRepeat(false);
       setLists(null);
@@ -73,6 +75,17 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   const saveTitle = () => {
     const v = title.trim();
     if (v && v !== task.title) update(task.id, { title: v });
+  };
+
+  // Saat seçilince: tarih yoksa bugün; Inbox/Bekler/Someday'deki iş plana geçer.
+  const saveTime = (v: string) => {
+    if (v === (task.time_of_day || '').slice(0, 5)) return;
+    const p: Partial<Task> = { time_of_day: v };
+    if (task.bucket !== 'project') {
+      if (!task.scheduled_date) Object.assign(p, { scheduled_date: today(), w_plan: false, plan_week: null });
+      if (task.bucket !== 'plan') Object.assign(p, { bucket: 'plan' as const, w_inbox: false, needs_review: false });
+    } else if (!task.scheduled_date) p.scheduled_date = today();
+    update(task.id, p);
   };
 
   return (
@@ -112,6 +125,21 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
             <span className="label">Gün</span>
             <input type="date" className="field" value={task.scheduled_date || ''} onChange={(e) => update(task.id, { scheduled_date: e.target.value || null, ...(e.target.value ? { w_plan: false } : {}) })} />
           </label>
+        )}
+
+        {!task.done_at && (
+          <div className="row-field">
+            <label htmlFor="sheet-time" className="label">Saat{!task.scheduled_date ? ' (bugüne eklenir)' : ''}</label>
+            <div className="time-row">
+              <input id="sheet-time" type="time" className="field" value={time}
+                onChange={(e) => { setTime(e.target.value); if (/^\d{2}:\d{2}$/.test(e.target.value)) saveTime(e.target.value); }} />
+              {task.time_of_day && (
+                <button type="button" className="btn btn-ghost" onClick={() => { setTime(''); update(task.id, { time_of_day: null }); }}>
+                  Saati kaldır
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {task.bucket === 'waiting' && (
