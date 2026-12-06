@@ -24,8 +24,6 @@ const toCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => 
   return { ...transform, x: transform.x + pt.clientX - draggingNodeRect.left - 14, y: transform.y + pt.clientY - draggingNodeRect.top - 14 };
 };
 
-export type InboxView = 'all' | 'new' | 'review';
-
 interface TreeData {
   folders: Folder[];
   pages: Pick<Page, 'id' | 'title' | 'folder_id' | 'world_id' | 'kind'>[];
@@ -173,9 +171,9 @@ function Row({ t, wide, onOpen, onApprove, onMove }: { t: Task; wide: boolean; o
       {wide && <span className="igrip" aria-hidden="true"><Icon name="grip" size={16} /></span>}
       <button type="button" className="checkbox" aria-pressed={false} aria-label="Tamamlandı" onClick={() => toggleDone(t)} />
       <button type="button" className="irow-body" onClick={() => onOpen(t)}>
+        {sug && <span className="ichip ichip-top" title={t.claude_note || undefined}><Icon name="spark" size={11} /> Claude: {t.area}{t.scheduled_date ? ' · ' + t.scheduled_date.slice(8, 10) + '.' + t.scheduled_date.slice(5, 7) : ''}</span>}
         <span className="irow-t">{t.claude_title && url ? t.claude_title : t.title}</span>
         <span className="irow-m">
-          {sug && <span className="ichip" title={t.claude_note || undefined}><Icon name="spark" size={11} /> {t.area}{t.scheduled_date ? ' · ' + t.scheduled_date.slice(8, 10) + '.' + t.scheduled_date.slice(5, 7) : ''}</span>}
           <span>{[fromText(t), ageText(t)].filter(Boolean).join(' · ')}</span>
         </span>
       </button>
@@ -186,7 +184,7 @@ function Row({ t, wide, onOpen, onApprove, onMove }: { t: Task; wide: boolean; o
   );
 }
 
-export function Inbox({ onOpen, view, setView, onGoWorld }: { onOpen: (t: Task) => void; view: InboxView; setView: (v: InboxView) => void; onGoWorld: (w: World) => void }) {
+export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWorld: (w: World) => void }) {
   const { tasks, worlds, add, update, remove, classifying } = useStore();
   const { wide, slot, drag } = useSide();
   const data = useTree(worlds);
@@ -198,8 +196,7 @@ export function Inbox({ onOpen, view, setView, onGoWorld }: { onOpen: (t: Task) 
 
   const all = useMemo(() => tasks.filter(inInbox).sort((a, b) => b.created_at.localeCompare(a.created_at)), [tasks]);
   const review = all.filter(isSuggested);
-  const fresh = all.filter((t) => !isSuggested(t));
-  const list = view === 'new' ? fresh : view === 'review' ? review : all;
+  const list = all; // tek liste: en yeniler üstte
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const t of tasks) if (!t.done_at && t.area && t.bucket !== 'someday' && !inInbox(t)) m.set(t.area, (m.get(t.area) || 0) + 1);
@@ -261,7 +258,6 @@ export function Inbox({ onOpen, view, setView, onGoWorld }: { onOpen: (t: Task) 
   };
 
   const pick = (to: string) => moving && moveTo(moving, to);
-  const tabs: [InboxView, string, number][] = [['all', 'Hepsi', all.length], ['new', 'Yeni', fresh.length], ['review', 'Claude önerdi', review.length]];
 
   return (
     <section className="screen inbox">
@@ -278,23 +274,16 @@ export function Inbox({ onOpen, view, setView, onGoWorld }: { onOpen: (t: Task) 
         <button className="btn btn-primary" disabled={!text.trim()} aria-label="Ekle"><Icon name="plus" size={18} /></button>
       </form>
 
-      <div className="chips" role="tablist">
-        {tabs.map(([k, l, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} className={'pill pill-sm' + (view === k ? ' is-on' : '')} onClick={() => setView(k)}>
-            {l} <small>{n}</small>
-          </button>
-        ))}
-        {classifying && <span className="muted small">Claude yerleştiriyor…</span>}
-      </div>
+      {classifying && <p className="muted small">Claude yerleştiriyor…</p>}
 
       {list.length === 0 ? (
-        <p className="iempty">{all.length === 0 ? 'Inbox boş. Tertemiz.' : 'Bu grupta bir şey yok.'}</p>
+        <p className="iempty">Inbox boş. Tertemiz.</p>
       ) : (
         <ul className="ilist">
           {list.map((t) => <Row key={t.id} t={t} wide={wide} onOpen={onOpen} onApprove={approve} onMove={setMoving} />)}
         </ul>
       )}
-      {view !== 'new' && review.length > 1 && (
+      {review.length > 1 && (
         <button type="button" className="text-btn" onClick={() => { review.forEach((t) => update(t.id, { ...done, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) })); setToast(`${review.length} öneri onaylandı`); }}>
           Claude'un {review.length} önerisini onayla
         </button>

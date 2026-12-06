@@ -4,8 +4,8 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { lateTasks, StoreProvider, useStore } from './store';
 import { Login } from './screens/Login';
-import { Inbox, type InboxView } from './screens/Inbox';
-import { SideCtx, inInbox, isSuggested, type DragHandlers } from './side';
+import { Inbox } from './screens/Inbox';
+import { SideCtx, inInbox, type DragHandlers } from './side';
 import { Bugun } from './screens/Bugun';
 import { Hafta } from './screens/Hafta';
 import { Gecikenler } from './screens/Gecikenler';
@@ -60,7 +60,6 @@ function Shell() {
   const wide = useWide();
   const { tasks, worlds, error } = useStore();
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [iv, setIv] = useState<InboxView>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<Record<string, boolean>>(loadOpen);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -69,7 +68,6 @@ function Shell() {
   const open = tasks.find((t) => t.id === openId) || null;
   const onOpen = (t: Task) => setOpenId(t.id);
   const inbox = tasks.filter(inInbox);
-  const nReview = inbox.filter(isSuggested).length;
   const late = lateTasks(tasks).length;
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
@@ -93,7 +91,7 @@ function Shell() {
   const toggle = (k: string) => setMenuOpen((m) => ({ ...m, [k]: !m[k] }));
 
   const screen =
-    tab === 'inbox' ? <Inbox onOpen={onOpen} view={iv} setView={setIv} onGoWorld={goWorld} /> :
+    tab === 'inbox' ? <Inbox onOpen={onOpen} onGoWorld={goWorld} /> :
     tab === 'gecikenler' ? <Gecikenler onOpen={onOpen} /> :
     tab === 'hafta' ? <Hafta onOpen={onOpen} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
@@ -126,13 +124,7 @@ function Shell() {
   const side = (
     <aside className="gside" aria-label="Ana menü">
       <div className="brand">Planlayıcı</div>
-      {head('inbox', 'Inbox', 'capture', true, inbox.length)}
-      {menuOpen.inbox && (
-        <div className="gsub">
-          {sub('Yeni', tab === 'inbox' && iv === 'new', () => { setIv('new'); go('inbox'); }, inbox.length - nReview)}
-          {sub('Claude önerdi', tab === 'inbox' && iv === 'review', () => { setIv('review'); go('inbox'); }, nReview)}
-        </div>
-      )}
+      {head('inbox', 'Inbox', 'capture', false, inbox.length)}
       <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun', false)}</NavDrop>
       <div className={'gnav' + (tab === 'gecikenler' ? ' is-on' : '')}>
         <button type="button" className="gnav-b" aria-current={tab === 'gecikenler' ? 'page' : undefined} onClick={() => setTab('gecikenler')}>
