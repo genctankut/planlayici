@@ -862,3 +862,13 @@ button:disabled { cursor: not-allowed; }
 .wsec-h:hover .wsec-add, .wsub .wsec-add:focus-visible { opacity: 1; }
 .wsec-in { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; }
 .wsec-in:empty { display: none; }
+
+/* Fikirler listesi */
+.pl-state { border: 1px solid var(--line); border-radius: 999px; background: var(--paper, #fff); font: inherit; font-size: 13px; padding: 5px 8px; color: var(--text); min-width: 0; }
+.pl-state.is-1 { background: var(--ochre-bg); }
+.pl-state.is-3 { border-color: var(--coffee); color: var(--coffee); font-weight: 600; }
+.pl-state.is-4, .pl-state.is-5 { color: var(--faded); }
+.pl-date { font-size: 12.5px; color: var(--faded); white-space: nowrap; }
+@media (max-width: 760px) {
+  .pl-idea .pl-state { justify-self: start; }
+}
