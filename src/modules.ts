@@ -24,11 +24,12 @@ export const BASICS: Module[] = [
 ];
 
 export const MODULE_GROUPS: [string, Module[]][] = [
-  ['Link listeleri', [
+  ['Listeler', [
     { id: 'places', title: 'Yerler listesi', desc: 'Maps linki: ad, tür, konum, gidildi', kind: 'checklist' },
     { id: 'clothes', title: 'Kıyafet listesi', desc: 'Ürün linki: ad, tür, fiyat, alındı', kind: 'checklist' },
     { id: 'tech', title: 'Teknoloji listesi', desc: 'Almak istediklerin: ad, tür, fiyat', kind: 'checklist' },
-    { id: 'links', title: 'Link listesi', desc: 'Her link: ad, tür, site, bakıldı', kind: 'checklist' }
+    { id: 'links', title: 'Link listesi', desc: 'Linki at, başlığı gelsin; yanında not', kind: 'checklist' },
+    { id: 'ideas', title: 'Fikirler', desc: 'Yaz ya da yapıştır: fikir, durum, not, tarih', kind: 'checklist' }
   ]],
   ['Planlama', [
     { id: 'budget', title: 'Aylık bütçe + alışveriş', desc: 'Bu ayın bütçesi, ne alınacak', kind: 'table', items: [row('Aylık bütçe'), row('Harcanan'), row('Kalan'), row('Alınacak 1', 'fiyat')] },

@@ -44,7 +44,7 @@ function fromKind(kind: Page['kind'], items: Item[], body: string | null, url: s
 export const blocksOf = (p: Page): Block[] => (p.blocks?.length
   ? p.blocks.map((b) => (b.type === 'places' ? { ...b, items: b.items.map((x) => ({ ...x, busy: false })) } : b))
   : fromKind(p.kind, p.items || [], p.body, p.url));
-const LIST_MODULE: Record<string, ListMode> = { places: 'place', clothes: 'clothes', tech: 'tech', links: 'link' };
+const LIST_MODULE: Record<string, ListMode> = { places: 'place', clothes: 'clothes', tech: 'tech', links: 'link', ideas: 'idea' };
 export function moduleBlocks(m: Module, withHead = true): Block[] {
   if (m.id === 'note') return [make('text')];
   if (m.id === 'checklist') return [make('todo'), make('text')];
@@ -63,7 +63,7 @@ export function flatten(blocks: Block[]): { body: string; items: Item[]; url: st
   let url: string | null = null;
   for (const b of blocks) {
     if (b.type === 'text' || b.type === 'h') { if (b.v.trim()) lines.push(b.v); }
-    else if (b.type === 'places') { lines.push(...b.items.map((x) => [b.mode === 'link' ? '' : x.done ? '[x]' : '[ ]', x.name, b.mode === 'link' ? '' : x.kind, b.mode === 'link' ? '' : x.loc, x.note, ...Object.values(x.x || {}), x.url].filter(Boolean).join(' — '))); items ??= b.items.map((x) => ({ t: x.name || x.url, v: [x.kind, x.loc].filter(Boolean).join(' · '), done: !!x.done })); }
+    else if (b.type === 'places') { lines.push(...b.items.map((x) => [b.mode === 'link' || b.mode === 'idea' ? '' : x.done ? '[x]' : '[ ]', x.name, b.mode === 'link' ? '' : x.kind, b.mode === 'link' ? '' : x.loc, x.note, ...Object.values(x.x || {}), x.url].filter(Boolean).join(' — '))); items ??= b.items.map((x) => ({ t: x.name || x.url, v: [x.kind, x.loc].filter(Boolean).join(' · '), done: !!x.done })); }
     else if (b.type === 'todo') { lines.push(...b.items.filter((i) => i.t.trim()).map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t}`)); items ??= b.items.map((i) => ({ t: i.t, done: !!i.done })); }
     else if (b.type === 'table') { lines.push(...b.rows.map((r) => r.join(' | '))); items ??= rowsToItems(b.rows); }
     else if (b.type === 'link') { if (b.url) { lines.push(b.url); url ??= b.url; } if (b.v.trim()) lines.push(b.v); }

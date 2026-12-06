@@ -561,7 +561,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
             </div>
             {plus === 'menu' ? (
               <div className="wplus-l">
-                {[...BASICS, ...(MODULE_GROUPS.find(([g]) => g === 'Link listeleri')?.[1] ?? [])].map((m) => <button key={m.id} type="button" onClick={() => newPage(m)}><b>{m.title}</b><span>{m.desc}</span></button>)}
+                {[...BASICS, ...(MODULE_GROUPS.find(([g]) => g === 'Listeler')?.[1] ?? [])].map((m) => <button key={m.id} type="button" onClick={() => newPage(m)}><b>{m.title}</b><span>{m.desc}</span></button>)}
                 <button type="button" onClick={() => { setPlus(false); setPicker(true); }}><b>Diğer şablonlar</b><span>Bütçe, gezi, menü, takip… hazır sayfalar</span></button>
                 {!plusFolder && <button type="button" onClick={() => { setName(''); setPlus('folder'); }}><b>Klasör</b><span>Sayfaları altında toplamak için</span></button>}
                 {!plusFolder && <button type="button" onClick={() => { setName(''); setPlus('project'); }}><b>Proje</b><span>Pano, gün gün plan, bütçe</span></button>}
