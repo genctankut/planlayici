@@ -7,6 +7,9 @@ import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, todayList, untilText, WORK } from '../today';
 import type { Task, WorkEvent } from '../types';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { useSide } from '../side';
+import { WorldPick, useMoveWorld } from '../components/WorldPick';
 
 // İş bilgisayarında yanda açık duran Bugün masası:
 // üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
@@ -71,10 +74,18 @@ function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
 
 function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
   const { toggleDone } = useStore();
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: 'bt:' + t.id, data: { task: t } });
   const late = !t.done_at && t.scheduled_date! < today();
   const soon = !t.done_at && !isWork(t) && t.time_of_day && t.time_of_day.slice(0, 5) >= nowHM() && t.time_of_day.slice(0, 5) <= addMin(nowHM(), 120);
   return (
-    <div className={'btask' + (t.done_at ? ' is-done' : '') + (soon ? ' is-hot' : '')}>
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      title="Tutup öbür sütuna sürükleyerek İş ↔ diğer dünya değiştir"
+      className={'btask' + (t.done_at ? ' is-done' : '') + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '')}
+      style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 30, position: 'relative' } : undefined}
+    >
       <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
         {t.done_at && <Icon name="check" size={14} />}
       </button>
@@ -118,9 +129,32 @@ function AddRow({ work }: { work: boolean }) {
   );
 }
 
+// Sütun: üstüne görev bırakılınca dünyası değişir.
+function DropCol({ id, children }: { id: string; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return <div ref={setNodeRef} className={'bcol' + (isOver ? ' is-over' : '')}>{children}</div>;
+}
+
 export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   useMinute();
   const { tasks, events, add } = useStore();
+  const { drag } = useSide();
+  const move = useMoveWorld();
+  const [pick, setPick] = useState<Task | null>(null);
+
+  // İş ↔ Diğer dünyalar: İş'e bırakılırsa dünya İş olur; Diğer'e bırakılırsa hangi dünya olduğu sorulur.
+  useEffect(() => {
+    drag.current = {
+      end: (e) => {
+        const t = e.active.data.current?.task as Task | undefined;
+        const to = e.over?.id;
+        if (!t || !to) return;
+        if (to === 'bcol:work' && !isWork(t)) void move(t, WORK);
+        if (to === 'bcol:life' && (isWork(t) || !t.area)) setPick(t);
+      }
+    };
+    return () => { drag.current = {}; };
+  }, [drag, move]);
   const t0 = today();
   const todayEvents = eventsOn(events, t0);
   const list = todayList(tasks);
@@ -200,23 +234,24 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
         <section className="bpanel" aria-label="Bugünün görevleri">
           <h2 className="bpanel-h">Bugün yapılacaklar <span className="bpanel-n">{open} açık</span></h2>
           <div className="bcols">
-            <div className="bcol">
+            <DropCol id="bcol:work">
               <h3 className="bcol-h"><i className="bsw bsw-work" /> İş</h3>
               {work.length === 0 && <p className="muted small">İş görevi yok.</p>}
               {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
               <AddRow work />
-            </div>
-            <div className="bcol">
+            </DropCol>
+            <DropCol id="bcol:life">
               <h3 className="bcol-h"><i className="bsw bsw-life" /> Diğer dünyalar</h3>
               {life.length === 0 && <p className="muted small">Bugün başka dünyadan iş yok.</p>}
               {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
               <AddRow work={false} />
-            </div>
+            </DropCol>
           </div>
         </section>
 
         <Notebook />
       </div>
+      {pick && <WorldPick task={pick} onlyLife onClose={() => setPick(null)} />}
 
       <section className="bdays" aria-label="Sonraki günler">
         {days.map(({ day, items }) => (

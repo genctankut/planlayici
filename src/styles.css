@@ -1083,3 +1083,11 @@ button:disabled { cursor: not-allowed; }
 .rtime-in { font: inherit; font-size: 13px; color: var(--text); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; min-height: 32px; width: 92px; }
 .rtime-x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
 .wroutine-time { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+
+/* Bugün: İş ↔ Diğer dünyalar sürükle-bırak */
+.bcol { border-radius: 12px; transition: background .15s, outline-color .15s; outline: 2px dashed transparent; outline-offset: 4px; }
+.bcol.is-over { background: var(--ochre-bg); outline-color: var(--coffee); }
+.btask { cursor: grab; touch-action: manipulation; }
+.btask.is-dragging { cursor: grabbing; box-shadow: 0 8px 20px rgba(59, 42, 30, .18); opacity: .95; }
+.prow-mv { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
+.prow-mv:hover, .prow-mv:active { background: var(--sand); color: var(--text); }
