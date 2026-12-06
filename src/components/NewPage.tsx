@@ -3,14 +3,15 @@ import { Icon } from './Icon';
 import { BASICS, MODULE_GROUPS, type Module } from '../modules';
 
 // "Yeni sayfa" seçici: temel sayfalar + 22 modül. Proje panosu seçilirse proje adı sorulur.
-export function NewPagePicker({ where, onPick, onProject, onClose }: {
+export function NewPagePicker({ where, onPick, onProject, onClose, hideGo }: {
   where: string;
+  hideGo?: boolean;
   onPick: (m: Module) => void;
   onProject: (name: string) => void;
   onClose: () => void;
 }) {
   const [proj, setProj] = useState<string | null>(null);
-  const btn = (m: Module) => (
+  const btn = (m: Module) => (hideGo && m.go) ? null : (
     <button key={m.id} type="button" className="npk-i" onClick={() => (m.go === 'project' ? setProj('') : onPick(m))}>
       <b>{m.title}</b><span>{m.desc}</span>
     </button>

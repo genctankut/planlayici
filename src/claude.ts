@@ -5,8 +5,8 @@ export class ClaudeError extends Error {
   constructor(public code: string, msg: string) { super(msg); }
 }
 
-export async function claude<T = unknown>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('plan-claude', { body: { action, ...payload } });
+export async function claude<T = unknown>(action: string, payload: Record<string, unknown> = {}, fn = 'plan-claude'): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(fn, { body: { action, ...payload } });
   if (error) {
     let code = 'server', msg = 'Claude şu an cevap veremedi.';
     try {

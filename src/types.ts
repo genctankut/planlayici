@@ -24,6 +24,8 @@ export interface Task {
   due_date?: string | null;
   claude_at?: string | null;
   claude_note?: string | null;
+  w_inbox?: boolean;
+  w_plan?: boolean; // Dünya'da Plan'a atıldı, güne yerleşmeyi bekliyor
 }
 
 export interface Project {

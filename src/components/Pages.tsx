@@ -2,18 +2,71 @@ import { useState } from 'react';
 import { Icon } from './Icon';
 import { claude, ClaudeError } from '../claude';
 import { moduleTitle } from '../modules';
+import type { Block } from './PageView';
 
 // Dünya ve Proje ekranlarının ortak sayfa (Kaynak/Notlar) parçaları.
 
 export type Kind = 'note' | 'checklist' | 'table' | 'link';
-export interface Folder { id: string; world_id: string; name: string; is_archive: boolean; sort_order: number }
-export interface Item { t: string; done?: boolean; v?: string }
+export interface Folder { id: string; world_id: string; name: string; is_archive: boolean; sort_order: number; section?: string | null }
+export interface Item { t: string; done?: boolean; v?: string; c?: string[] }
+
+// Tablo: items[0] başlık satırı, her satırın hücreleri c'de. Eski (ad/değer) tablolar açılınca bu biçime çevrilir.
+// t ve v, Claude'un ve önizlemenin okuması için ilk hücre ve kalan hücrelerden doldurulur.
+export function tableRows(items: Item[]): string[][] {
+  if (items[0]?.c) return items.map((i) => i.c || [i.t, i.v || '']);
+  return [['Ad', 'Değer'], ...items.map((i) => [i.t, i.v || ''])];
+}
+export function rowsToItems(rows: string[][]): Item[] {
+  return rows.map((c) => ({ t: c[0] || '', v: c.slice(1).filter(Boolean).join(' · '), c }));
+}
+export const NEW_TABLE: Item[] = rowsToItems([['Sütun 1', 'Sütun 2', 'Sütun 3'], ['', '', ''], ['', '', ''], ['', '', '']]);
+
+export function TableEdit({ rows, onChange }: { rows: string[][]; onChange: (rows: string[][]) => void }) {
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  const grid = rows.map((r) => Array.from({ length: cols }, (_, j) => r[j] ?? ''));
+  const put = (g: string[][]) => onChange(g);
+  const setCell = (i: number, j: number, v: string) => put(grid.map((r, a) => (a === i ? r.map((x, b) => (b === j ? v : x)) : r)));
+  return (
+    <div className="xtbl-wrap">
+      <table className="xtbl">
+        <tbody>
+          {grid.map((r, i) => (
+            <tr key={i} className={i === 0 ? 'is-head' : ''}>
+              {r.map((v, j) => (
+                <td key={j}>
+                  <input value={v} onChange={(e) => setCell(i, j, e.target.value)} aria-label={i === 0 ? `Sütun ${j + 1} başlığı` : `Satır ${i}, sütun ${j + 1}`} />
+                </td>
+              ))}
+              <td className="xtbl-x">
+                {i > 0 && <button type="button" className="icon-btn" aria-label={`Satır ${i} sil`} onClick={() => put(grid.filter((_, a) => a !== i))}><Icon name="close" size={14} /></button>}
+              </td>
+            </tr>
+          ))}
+          {cols > 1 && (
+            <tr className="xtbl-colx">
+              {grid[0].map((_, j) => (
+                <td key={j}><button type="button" className="text-btn" aria-label={`Sütun ${j + 1} sil`} onClick={() => put(grid.map((r) => r.filter((_, b) => b !== j)))}>Sütunu sil</button></td>
+              ))}
+              <td />
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <div className="row-gap">
+        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => put([...grid, Array(cols).fill('')])}><Icon name="plus" size={13} /> Satır</button>
+        <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => put(grid.map((r, a) => [...r, a === 0 ? `Sütun ${cols + 1}` : '']))}><Icon name="plus" size={13} /> Sütun</button>
+      </div>
+    </div>
+  );
+}
 export interface Page {
   id: string; world_id: string; folder_id: string | null; title: string; kind: Kind;
   body: string | null; url: string | null; items: Item[]; pinned: boolean; created_at: string; updated_at: string;
   project_id?: string | null;
   claude_new?: boolean;
   module?: string | null;
+  blocks?: Block[] | null;
+  section?: string | null; // sol menüde 'gorev' (Görevler) ya da 'plan' (Plan, varsayılan)
 }
 
 export const pageLabel = (p: Page) => moduleTitle(p.module) || KIND_LABEL[p.kind];
@@ -32,7 +85,7 @@ export function PageBody({ p }: { p: Page }) {
   if (p.kind === 'table') {
     return (
       <table className="wtbl"><tbody>
-        {p.items.slice(0, 5).map((i, k) => <tr key={k}><td>{i.t}</td><td>{i.v}</td></tr>)}
+        {tableRows(p.items).slice(0, 6).map((r, k) => <tr key={k} className={k === 0 ? 'is-head' : ''}>{r.slice(0, 4).map((c, j) => <td key={j}>{c}</td>)}</tr>)}
       </tbody></table>
     );
   }
@@ -66,7 +119,7 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
   };
   const addItem = () => {
     if (!newItem.trim()) return;
-    set({ items: [...p.items, p.kind === 'table' ? { t: newItem.trim(), v: '' } : { t: newItem.trim(), done: false }] });
+    set({ items: [...p.items, { t: newItem.trim(), done: false }] });
     setNewItem('');
   };
   return (
@@ -112,20 +165,10 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
             ))}
           </div>
         )}
-        {p.kind === 'table' && (
-          <div className="wcl-edit">
-            {p.items.map((i, k) => (
-              <div key={k} className="wcl-row">
-                <input className="field" value={i.t} onChange={(e) => setItem(k, { t: e.target.value })} aria-label="Ad" />
-                <input className="field" value={i.v || ''} onChange={(e) => setItem(k, { v: e.target.value })} aria-label="Değer" placeholder="Değer" />
-                <button type="button" className="icon-btn" aria-label="Satırı sil" onClick={() => set({ items: p.items.filter((_, j) => j !== k) })}><Icon name="close" size={16} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-        {(p.kind === 'checklist' || p.kind === 'table') && (
+        {p.kind === 'table' && <TableEdit rows={tableRows(p.items)} onChange={(rows) => set({ items: rowsToItems(rows) })} />}
+        {p.kind === 'checklist' && (
           <form className="row-gap" onSubmit={(e) => { e.preventDefault(); addItem(); }}>
-            <input className="field" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder={p.kind === 'table' ? '+ Satır (ör. Km)' : '+ Madde ekle'} />
+            <input className="field" value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="+ Madde ekle" />
             <button className="btn btn-ghost" disabled={!newItem.trim()}>Ekle</button>
           </form>
         )}

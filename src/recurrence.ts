@@ -1,7 +1,7 @@
 import type { Recurrence } from './types';
 import { addDays, weekdayIndex } from './dates';
 
-// Desteklenen kurallar: FREQ=DAILY | FREQ=WEEKLY;BYDAY=MO,SU | FREQ=MONTHLY;BYMONTHDAY=1
+// Desteklenen kurallar: FREQ=DAILY | FREQ=WEEKLY;BYDAY=MO,SU | FREQ=MONTHLY;BYMONTHDAY=1 (-1 = son gün) | FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=15
 const BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 
 function parts(rrule: string): Record<string, string> {
@@ -15,7 +15,14 @@ export function matches(rrule: string, date: string): boolean {
     const days = (p.BYDAY || '').split(',');
     return days.includes(BYDAY[weekdayIndex(date)]);
   }
-  if (p.FREQ === 'MONTHLY') return Number(date.slice(8, 10)) === Number(p.BYMONTHDAY || '1');
+  if (p.FREQ === 'MONTHLY') {
+    const md = Number(p.BYMONTHDAY || '1');
+    if (md === -1) return addDays(date, 1).slice(8, 10) === '01';
+    // 31'i olmayan ayda ayın son günü sayılır.
+    const day = Number(date.slice(8, 10));
+    return day === md || (day < md && addDays(date, 1).slice(8, 10) === '01');
+  }
+  if (p.FREQ === 'YEARLY') return Number(date.slice(5, 7)) === Number(p.BYMONTH || '1') && Number(date.slice(8, 10)) === Number(p.BYMONTHDAY || '1');
   return false;
 }
 
@@ -30,7 +37,8 @@ export function datesToGenerate(r: Recurrence, from: string, horizon: number): s
 export function describe(rrule: string): string {
   const p = parts(rrule);
   if (p.FREQ === 'DAILY') return 'Her gün';
-  if (p.FREQ === 'MONTHLY') return `Her ayın ${p.BYMONTHDAY || 1}. günü`;
+  if (p.FREQ === 'MONTHLY') return p.BYMONTHDAY === '-1' ? 'Her ayın son günü' : `Her ayın ${p.BYMONTHDAY || 1}. günü`;
+  if (p.FREQ === 'YEARLY') return `Her yıl ${p.BYMONTHDAY || 1} ${['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][Number(p.BYMONTH || '1') - 1]}`;
   const names = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
   const days = (p.BYDAY || '').split(',').filter(Boolean);
   if (days.length === 7) return 'Her gün';

@@ -2,8 +2,12 @@ import { useEffect, useState } from 'react';
 import type { Bucket, Task } from '../types';
 import { useStore } from '../store';
 import { addDays, today, DAY_SHORT } from '../dates';
-import { weeklyRule } from '../recurrence';
+import { RepeatPick } from './RepeatPick';
 import { Icon } from './Icon';
+import { firstUrl, LinkChip } from './LinkChip';
+import { supabase } from '../supabase';
+import { type Block } from './PageView';
+import { taskToPage } from '../toPage';
 
 type Dest = 'today' | 'tomorrow' | 'pool' | 'waiting' | 'someday' | 'inbox';
 
@@ -18,6 +22,9 @@ function currentDest(t: Task): Dest | null {
 }
 
 export function destPatch(d: Dest, t?: Task): Partial<Task> {
+  return { ...destPatch0(d, t), w_inbox: false };
+}
+function destPatch0(d: Dest, t?: Task): Partial<Task> {
   const keepWait = t?.bucket === 'waiting' ? t.waiting_since : today();
   switch (d) {
     case 'today': return { bucket: 'plan', scheduled_date: today() };
@@ -41,14 +48,16 @@ const DESTS: [Dest, string][] = [
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { update, remove, addRecurrence, worlds } = useStore();
   const [title, setTitle] = useState('');
-  const [repeatDays, setRepeatDays] = useState<number[]>([]);
+  const [repeatRule, setRepeatRule] = useState<string | null>(null);
   const [showRepeat, setShowRepeat] = useState(false);
+  const [lists, setLists] = useState<{ id: string; title: string; world: string; blocks: Block[] }[] | null>(null);
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
-      setRepeatDays([]);
+      setRepeatRule(null);
       setShowRepeat(false);
+      setLists(null);
     }
   }, [task]);
 
@@ -76,10 +85,8 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           </button>
         </div>
         <textarea id="sheet-title" className="field" rows={2} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} />
-        {task.link && (
-          <a className="link-line" href={task.link} target="_blank" rel="noreferrer">
-            <Icon name="link" size={16} /> {task.link}
-          </a>
+        {(task.link || firstUrl(task.title)) && (
+          <LinkChip url={(task.link || firstUrl(task.title))!} />
         )}
 
         {task.claude_note && (
@@ -103,7 +110,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         {task.bucket === 'plan' && (
           <label className="row-field">
             <span className="label">Gün</span>
-            <input type="date" className="field" value={task.scheduled_date || ''} onChange={(e) => update(task.id, { scheduled_date: e.target.value || null })} />
+            <input type="date" className="field" value={task.scheduled_date || ''} onChange={(e) => update(task.id, { scheduled_date: e.target.value || null, ...(e.target.value ? { w_plan: false } : {}) })} />
           </label>
         )}
 
@@ -131,18 +138,11 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
               </button>
             ) : (
               <>
-                <div className="label">Hangi günler tekrarlasın?</div>
-                <div className="chips">
-                  {DAY_SHORT.map((d, i) => (
-                    <button key={d} type="button" className={'pill pill-sm' + (repeatDays.includes(i) ? ' is-on' : '')}
-                      onClick={() => setRepeatDays((r) => (r.includes(i) ? r.filter((x) => x !== i) : [...r, i]))}>
-                      {d}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="btn btn-primary" disabled={!repeatDays.length}
+                <div className="label">Ne sıklıkla tekrarlasın?</div>
+                <RepeatPick onChange={setRepeatRule} />
+                <button type="button" className="btn btn-primary" disabled={!repeatRule}
                   onClick={async () => {
-                    await addRecurrence({ title: task.title, area: task.area, rrule: weeklyRule(repeatDays), time_of_day: task.time_of_day });
+                    await addRecurrence({ title: task.title, area: task.area, rrule: repeatRule!, time_of_day: task.time_of_day });
                     await remove(task.id);
                     onClose();
                   }}>
@@ -151,6 +151,59 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
               </>
             )}
           </div>
+        )}
+
+        {(task.link || firstUrl(task.title)) && (
+          <div className="tolist">
+            {lists === null ? (
+              <button type="button" className="text-btn" onClick={async () => {
+                // Linki bir link listesine (Yerler, Kıyafet, Teknoloji, Link listesi) at; görev kalkar.
+                const { data } = await supabase.from('plan_pages').select('id,title,world_id,blocks').not('blocks', 'is', null);
+                const wn = (id: string) => worlds.find((w) => w.id === id)?.name || '';
+                setLists(((data || []) as { id: string; title: string; world_id: string; blocks: Block[] }[])
+                  .filter((p) => (p.blocks || []).some((b) => b.type === 'places'))
+                  .map((p) => ({ id: p.id, title: p.title || 'Adsız liste', world: wn(p.world_id), blocks: p.blocks })));
+              }}>
+                <Icon name="link" size={16} /> Link listesine at
+              </button>
+            ) : lists.length === 0 ? (
+              <small className="muted">Henüz link listesi yok. Dünya'da + → Link listesi ile aç.</small>
+            ) : (
+              <>
+                <div className="label">Hangi listeye?</div>
+                <div className="chips">
+                  {lists.map((l) => (
+                    <button key={l.id} type="button" className="pill pill-sm" onClick={async () => {
+                      const ok = await taskToPage({ ...task, title: title.trim() || task.title }, l);
+                      if (!ok) return;
+                      await remove(task.id);
+                      onClose();
+                    }}>{l.title}{l.world ? ` · ${l.world}` : ''}</button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {worlds.some((w) => w.name === task.area) && !task.w_plan && (
+          <button type="button" className="text-btn" onClick={() => { update(task.id, { bucket: 'plan', scheduled_date: null, w_plan: true, w_inbox: false, needs_review: false }); onClose(); }}>
+            <Icon name="week" size={16} /> Plan'a at (planlanacak)
+          </button>
+        )}
+        {worlds.some((w) => w.name === task.area) && (
+          <button type="button" className="text-btn" onClick={async () => {
+            // Görev değil de saklanacak bir bilgiyse: dünyanın Notlar bölümüne not olur.
+            const w = worlds.find((x) => x.name === task.area)!;
+            const url = task.link || firstUrl(task.title);
+            const t = title.trim() || task.title;
+            const head = task.claude_title || t;
+            const body = [head !== t ? t : '', task.claude_note, task.notes].filter(Boolean).join('\n\n') || null;
+            const { error } = await supabase.from('plan_pages').insert({ world_id: w.id, title: head.slice(0, 120), kind: url ? 'link' : 'note', module: url ? 'link' : 'note', url, body });
+            if (!error) { await remove(task.id); onClose(); }
+          }}>
+            Nota çevir ({task.area} › Notlar)
+          </button>
         )}
 
         <button type="button" className="btn btn-ghost danger" onClick={() => { remove(task.id); onClose(); }}>

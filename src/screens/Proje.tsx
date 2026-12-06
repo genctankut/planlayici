@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
-import { KIND_LABEL, PageCard, PageSheet, QuickAdd, type Kind, type Page } from '../components/Pages';
+import { KIND_LABEL, PageCard, QuickAdd, type Kind, type Page } from '../components/Pages';
+import { flatten, moduleBlocks, PageView } from '../components/PageView';
+import { BASICS } from '../modules';
 import { addDays, DAY_SHORT, daysBetween, MONTHS, parse, today, weekdayIndex } from '../dates';
 import type { Project, Task, World } from '../types';
 
@@ -135,14 +137,14 @@ export function Proje({ world, project, onOpen, onChange, onBack }: { world: Wor
 
   const newPage = async (kind: Kind) => {
     const { data, error } = await supabase.from('plan_pages')
-      .insert({ world_id: world.id, project_id: project.id, title: kind === 'note' ? 'Yeni not' : 'Yeni ' + KIND_LABEL[kind].toLocaleLowerCase('tr'), kind })
+      .insert((() => { const blocks = moduleBlocks(BASICS.find((b) => b.id === kind)!, false); const f = flatten(blocks); return { world_id: world.id, project_id: project.id, title: '', kind, module: kind, blocks, items: f.items, body: f.body || null }; })())
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);
     setEdit(data as Page);
   };
   const savePage = async (p: Page) => {
-    const patch = { title: p.title.trim() || 'Adsız', body: p.body, url: p.url, items: p.items, pinned: p.pinned, updated_at: new Date().toISOString() };
+    const patch = { title: p.title.trim(), body: p.body, url: p.url, items: p.items, blocks: p.blocks ?? null, pinned: p.pinned, updated_at: new Date().toISOString() };
     setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
     await supabase.from('plan_pages').update(patch).eq('id', p.id);
   };
@@ -163,6 +165,7 @@ export function Proje({ world, project, onOpen, onChange, onBack }: { world: Wor
 
   const lanes: ['todo' | 'doing' | 'done', string][] = [['todo', 'Yapılacak'], ['doing', 'Sürüyor'], ['done', 'Bitti']];
 
+  if (edit) return <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={[]} where={`${world.name} / ${project.name}`} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />;
   return (
     <div className="wmain">
       <div className="jhead">
@@ -311,9 +314,6 @@ export function Proje({ world, project, onOpen, onChange, onBack }: { world: Wor
         </section>
       )}
 
-      {edit && (
-        <PageSheet key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={[]} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
-      )}
     </div>
   );
 }
