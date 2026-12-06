@@ -838,3 +838,27 @@ button:disabled { cursor: not-allowed; }
   .pl-simple .pl-del { grid-column: 2; grid-row: 1; }
   .pl-simple .pl-x { font-size: 13.5px !important; color: var(--muted) !important; }
 }
+
+/* Dünya > Plan > Hafta: genel Hafta ekranı gibi 7 sütun */
+.wweek7 .pday { min-height: 220px; padding: 8px; }
+.wweek7 .pc { cursor: default; }
+.wweek7 .pc-main { align-items: flex-start; }
+.wweek7 .checkbox { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.wwk-t { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.wwk-add { margin-left: auto; width: 26px; height: 26px; color: var(--muted); }
+.wwk-add + * { margin-top: 0; }
+@media (min-width: 761px) { .wweek7 { min-width: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+/* Tekrar seçici */
+.rpick { display: flex; flex-direction: column; gap: 8px; }
+.rpick-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.rpick-row .field { width: auto; padding: 6px 8px; }
+
+/* Sol menü: iki sabit başlık (Görevler, Plan) */
+.wsec { display: flex; flex-direction: column; }
+.wsec + .wsec { margin-top: 6px; }
+.wsec-h { display: flex; align-items: center; }
+.wsub .wsec-b { flex: 1; font-weight: 700; color: var(--text); font-size: 13px; letter-spacing: .02em; }
+.wsub .wsec-add { width: 30px; min-height: 30px; padding: 0; justify-content: center; color: var(--faded); opacity: .6; }
+.wsec-h:hover .wsec-add, .wsub .wsec-add:focus-visible { opacity: 1; }
+.wsec-in { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; }
+.wsec-in:empty { display: none; }

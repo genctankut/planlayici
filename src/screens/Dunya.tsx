@@ -8,13 +8,16 @@ import { NewPagePicker } from '../components/NewPage';
 import { TaskRow } from '../components/TaskRow';
 import { BASICS, MODULE_GROUPS, type Module } from '../modules';
 import { addDays, daysBetween, iso, mondayOf, MONTHS, parse, today, DAY_SHORT, DAY_LONG } from '../dates';
-import { describe, weeklyRule } from '../recurrence';
+import { describe } from '../recurrence';
+import { RepeatPick } from '../components/RepeatPick';
 import type { Project, Task, World } from '../types';
 import { Proje } from './Proje';
 import { ago, claude, ClaudeError, loadClaude, type WorldBrief } from '../claude';
 
 // Dünya ekranı, Apple Anımsatıcılar gibi: Görevler (liste) · Takvim (hafta/ay/yıl) · Notlar (sayfalar).
 // Sol menüde dünyalar ve açık dünyanın sayfaları; tek "+" ile not, tablo, şablon, klasör ya da proje açılır.
+type Sec = 'gorev' | 'plan';
+const secOf = (x: { section?: string | null }): Sec => (x.section === 'gorev' ? 'gorev' : 'plan');
 const MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 type Tab = 'gorev' | 'takvim' | 'notlar';
 type CalView = 'hafta' | 'ay' | 'yil';
@@ -24,7 +27,7 @@ const age = (t: Task) => daysBetween(iso(new Date([t.created_at, t.updated_at].f
 const dm = (d: string) => `${parse(d).getDate()} ${MONTHS[parse(d).getMonth()]}`;
 
 export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
-  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff } = useStore();
+  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff, toggleDone } = useStore();
   const [wid, setWid] = useState<string | null>(() => { try { return localStorage.getItem('dunya-secili'); } catch { return null; } });
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
@@ -39,6 +42,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [edit, setEdit] = useState<Page | null>(null);
   const [plus, setPlus] = useState<Plus>(false);
   const [plusFolder, setPlusFolder] = useState<string | null>(null);
+  const [plusSec, setPlusSec] = useState<Sec>('plan');
   const [name, setName] = useState('');
   const [picker, setPicker] = useState(false);
   const [shut, setShut] = useState<Set<string>>(new Set());
@@ -47,7 +51,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [rTitle, setRTitle] = useState('');
-  const [rDays, setRDays] = useState<number[]>([]);
+  const [rRule, setRRule] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
   const [wb, setWb] = useState<WorldBrief | null>(null);
@@ -145,7 +149,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     if (m.go === 'plan') { setTab('takvim'); setPid(null); return; }
     if (m.go === 'project') { setPlus('project'); setName(''); return; }
     const { data, error } = await supabase.from('plan_pages')
-      .insert((() => { const blocks = moduleBlocks(m, false); const f = flatten(blocks); return { world_id: world.id, folder_id: plusFolder, title: BASICS.some((b) => b.id === m.id) ? '' : m.title, kind: m.kind, module: m.id, blocks, items: f.items, body: f.body || null }; })())
+      .insert((() => { const blocks = moduleBlocks(m, false); const f = flatten(blocks); return { world_id: world.id, folder_id: plusFolder, title: BASICS.some((b) => b.id === m.id) ? '' : m.title, kind: m.kind, module: m.id, section: plusSec, blocks, items: f.items, body: f.body || null }; })())
       .select().single();
     if (error) return setErr(error.message);
     setPages((ps) => [data as Page, ...ps]);
@@ -171,7 +175,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     await supabase.from('plan_pages').delete().eq('id', p.id);
   };
   const addFolder = async (n: string) => {
-    const { data, error } = await supabase.from('plan_folders').insert({ world_id: world.id, name: n, sort_order: folders.length }).select().single();
+    const { data, error } = await supabase.from('plan_folders').insert({ world_id: world.id, name: n, sort_order: folders.length, section: plusSec }).select().single();
     if (error) return setErr(error.message);
     setFolders((fs) => [...fs, data as Folder]);
   };
@@ -222,11 +226,13 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const folderActs = (f: Folder): Act[] => [
     ['Sayfa ekle', () => openPlus(f.id)],
     ['Yeniden adlandır', () => setRename({ id: f.id, name: f.name })],
+    secOf(f) === 'gorev' ? ['Plan altına taşı', () => moveSec('plan_folders', f.id, 'plan')] : ['Görevler altına taşı', () => moveSec('plan_folders', f.id, 'gorev')],
     ['Klasörü kaldır (sayfalar kalır)', () => deleteFolder(f), true]
   ];
   const pageActs = (p: Page): Act[] => [
     ...folders.filter((f) => f.id !== p.folder_id).map((f): Act => [`${f.name} klasörüne taşı`, () => movePage(p, f.id)]),
     ...(p.folder_id ? [['Klasörden çıkar', () => movePage(p, null)] as Act] : []),
+    ...(!p.folder_id ? [secOf(p) === 'gorev' ? ['Plan altına taşı', () => moveSec('plan_pages', p.id, 'plan')] as Act : ['Görevler altına taşı', () => moveSec('plan_pages', p.id, 'gorev')] as Act] : []),
     ['Sayfayı sil', () => { if (window.confirm(`"${p.title}" silinsin mi?`)) deletePage(p); }, true]
   ];
   const folderName = (f: Folder) => rename?.id === f.id ? (
@@ -235,7 +241,17 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     </form>
   ) : null;
 
-  const openPlus = (folder: string | null = null) => { setPlusFolder(folder); setName(''); setPlus('menu'); };
+  const openPlus = (folder: string | null = null, sec?: Sec) => {
+    setPlusFolder(folder);
+    setPlusSec(sec ?? (folder ? secOf(folders.find((f) => f.id === folder) || {}) : tab === 'gorev' ? 'gorev' : 'plan'));
+    setName(''); setPlus('menu');
+  };
+  const moveSec = async (table: 'plan_pages' | 'plan_folders', id: string, sec: Sec) => {
+    if (table === 'plan_pages') setPages((ps) => ps.map((x) => (x.id === id ? { ...x, section: sec } : x)));
+    else setFolders((fs) => fs.map((x) => (x.id === id ? { ...x, section: sec } : x)));
+    const { error } = await supabase.from(table).update({ section: sec }).eq('id', id);
+    if (error) setErr(error.message);
+  };
 
   const pageIcon = (p: Page) => (p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : p.kind === 'table' ? 'table' : 'doc');
   const sideItem = (p: Page) => (
@@ -275,29 +291,44 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               </button>
               {on && openSide && (
                 <div className="wsub">
-                  {loosePages.map(sideItem)}
-                  {folders.map((f) => {
-                    const closed = shut.has(f.id);
-                    return (
-                      <div key={f.id} className="wtree">
-                        {folderName(f) || (
-                          <div className="wrow">
-                            <button type="button" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
-                              <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
-                            </button>
-                            {dots('f:' + f.id, f.name, folderActs(f))}
-                          </div>
-                        )}
-                        {!closed && <div className="wtree-in">{pages.filter((p) => p.folder_id === f.id).map(sideItem)}</div>}
+                  {/* İki sabit başlık: Görevler ve Plan. Altına sayfa, liste, klasör biz ekleriz. */}
+                  {(['gorev', 'plan'] as Sec[]).map((sec) => (
+                    <div key={sec} className="wsec">
+                      <div className="wrow wsec-h">
+                        <button type="button" className={'wsec-b' + (!edit && !pid && tab === (sec === 'gorev' ? 'gorev' : 'takvim') ? ' is-on' : '')}
+                          onClick={() => { setEdit(null); setPid(null); setTab(sec === 'gorev' ? 'gorev' : 'takvim'); }}>
+                          <Icon name={sec === 'gorev' ? 'check' : 'week'} size={14} /> <span>{sec === 'gorev' ? 'Görevler' : 'Plan'}</span>
+                        </button>
+                        <button type="button" className="wsec-add" aria-label={(sec === 'gorev' ? 'Görevler' : 'Plan') + ' altına ekle'} title="Altına ekle" onClick={() => openPlus(null, sec)}><Icon name="plus" size={13} /></button>
                       </div>
-                    );
-                  })}
+                      <div className="wsec-in">
+                        {loosePages.filter((p) => secOf(p) === sec).map(sideItem)}
+                        {folders.filter((f) => secOf(f) === sec).map((f) => {
+                          const closed = shut.has(f.id);
+                          return (
+                            <div key={f.id} className="wtree">
+                              {folderName(f) || (
+                                <div className="wrow">
+                                  <button type="button" aria-expanded={!closed} onClick={() => setShut((s) => { const n = new Set(s); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })}>
+                                    <Icon name={closed ? 'right' : 'down'} size={12} /><Icon name="folder" size={14} /> <span className="ellipsis">{f.name}</span>
+                                  </button>
+                                  {dots('f:' + f.id, f.name, folderActs(f))}
+                                </div>
+                              )}
+                              {!closed && <div className="wtree-in">{pages.filter((p) => p.folder_id === f.id).map(sideItem)}</div>}
+                            </div>
+                          );
+                        })}
+                        {sec === 'plan' && <>
                   {projects.map((pr) => (
                     <button key={pr.id} type="button" className={pid === pr.id ? 'is-on' : ''} onClick={() => { setEdit(null); setPid(pr.id); }}>
                       <Icon name="project" size={14} /> <span className="ellipsis">{pr.name}</span>
                     </button>
                   ))}
-                  <button type="button" className="wsub-add" onClick={() => openPlus()} aria-label="Ekle"><Icon name="plus" size={14} /></button>
+                        </>}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -341,7 +372,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
         )}
 
         <div className="wtabs" role="tablist">
-          {([['gorev', 'Görevler', open.filter((t) => t.bucket !== 'someday').length], ['takvim', 'Takvim', null], ['notlar', 'Notlar', pages.length]] as [Tab, string, number | null][]).map(([k, l, n]) => (
+          {([['gorev', 'Görevler', open.filter((t) => t.bucket !== 'someday').length], ['takvim', 'Plan', null], ['notlar', 'Notlar', pages.length]] as [Tab, string, number | null][]).map(([k, l, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={'wtab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>{l} {n ? <small>{n}</small> : null}</button>
           ))}
         </div>
@@ -387,13 +418,31 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
             </div>
 
             {cal === 'hafta' && (
-              <div className="wweek">
-                {Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((d, i) => (
-                  <div key={d} className={'wwd' + (d === today() ? ' is-today' : '')}>
-                    <div className="wwd-h">{DAY_LONG[i]} <small>{parse(d).getDate()} {MONTH_SHORT[parse(d).getMonth()]}</small></div>
-                    <div className="wrows">{rows(onDay(d))}</div>
-                  </div>
-                ))}
+              // Genel Hafta ekranı gibi: 7 gün yan yana (telefonda yana kayar).
+              <div className="pweek-scroll wweek-scroll">
+                <div className="pweek wweek7">
+                  {Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((d, i) => (
+                    <div key={d} className={'pday' + (d === today() ? ' is-today' : '') + (d < today() ? ' is-past' : '')}>
+                      <div className="pday-head">
+                        <b>{DAY_SHORT[i]}</b>
+                        <small>{parse(d).getDate()} {MONTH_SHORT[parse(d).getMonth()]}</small>
+                        <button type="button" className="icon-btn wwk-add" aria-label={`${DAY_LONG[i]} gününe görev ekle`} onClick={() => setPick(pick === d ? null : d)}><Icon name="plus" size={14} /></button>
+                      </div>
+                      {onDay(d).map((t) => (
+                        <div key={t.id} className={'pc pc-day' + (t.done_at ? ' is-done' : '') + (t.recurrence_id ? ' is-rout' : '')}>
+                          <div className="pc-main">
+                            <button type="button" className={'checkbox' + (t.done_at ? ' is-done' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Bitti'} onClick={() => toggleDone(t)}>{t.done_at && <Icon name="check" size={12} />}</button>
+                            <button type="button" className="pc-title wwk-t" onClick={() => onOpen(t)}>
+                              {t.time_of_day && <span className="pc-time">{t.time_of_day.slice(0, 5)} </span>}
+                              {t.recurrence_id && <Icon name="repeat" size={11} />} {t.title}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {pick === d && <QuickAdd placeholder="+ Görev" onAdd={(tt) => add({ title: tt, bucket: 'plan', area: world.name, scheduled_date: d })} />}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -458,18 +507,14 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               ))}
               <form className="wroutine" onSubmit={async (e) => {
                 e.preventDefault();
-                if (!rTitle.trim() || !rDays.length) return;
-                await addRecurrence({ title: rTitle.trim(), rrule: weeklyRule(rDays), area: world.name, time_of_day: null });
-                setRTitle(''); setRDays([]);
+                if (!rTitle.trim() || !rRule) return;
+                await addRecurrence({ title: rTitle.trim(), rrule: rRule, area: world.name, time_of_day: null });
+                setRTitle('');
               }}>
                 <input className="baddrow-in" placeholder="+ Rutin (ör. Araç yıkama)" value={rTitle} onChange={(e) => setRTitle(e.target.value)} />
                 {rTitle.trim() && (<>
-                  <div className="chips">
-                    {DAY_SHORT.map((d, i) => (
-                      <button key={d} type="button" className={'pill pill-sm' + (rDays.includes(i) ? ' is-on' : '')} onClick={() => setRDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}>{d}</button>
-                    ))}
-                  </div>
-                  <button className="btn btn-ghost bbtn-sm" disabled={!rDays.length}>Rutini ekle</button>
+                  <RepeatPick onChange={setRRule} />
+                  <button className="btn btn-ghost bbtn-sm" disabled={!rRule}>Rutini ekle</button>
                 </>)}
               </form>
             </div>

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { WaitChip } from '../components/TaskRow';
 import { Icon } from '../components/Icon';
-import { describe, weeklyRule } from '../recurrence';
+import { describe } from '../recurrence';
+import { RepeatPick } from '../components/RepeatPick';
 import { DAY_SHORT } from '../dates';
 import type { Task } from '../types';
 
@@ -12,7 +13,7 @@ export function Cekmece({ onOpen }: { onOpen: (t: Task) => void }) {
   const someday = tasks.filter((t) => t.bucket === 'someday' && !t.done_at);
   const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at);
   const [rTitle, setRTitle] = useState('');
-  const [rDays, setRDays] = useState<number[]>([]);
+  const [rRule, setRRule] = useState<string | null>(null);
   const [rTime, setRTime] = useState('');
 
   return (
@@ -65,23 +66,18 @@ export function Cekmece({ onOpen }: { onOpen: (t: Task) => void }) {
           className="repeat-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!rTitle.trim() || !rDays.length) return;
-            await addRecurrence({ title: rTitle.trim(), rrule: weeklyRule(rDays), area: null, time_of_day: rTime || null });
-            setRTitle(''); setRDays([]); setRTime('');
+            if (!rTitle.trim() || !rRule) return;
+            await addRecurrence({ title: rTitle.trim(), rrule: rRule, area: null, time_of_day: rTime || null });
+            setRTitle(''); setRTime('');
           }}
         >
           <label className="label" htmlFor="r-title">Yeni tekrarlayan iş</label>
           <input id="r-title" className="field" placeholder="Örn. Bold koşusu" value={rTitle} onChange={(e) => setRTitle(e.target.value)} />
-          <div className="chips">
-            {DAY_SHORT.map((d, i) => (
-              <button key={d} type="button" className={'pill pill-sm' + (rDays.includes(i) ? ' is-on' : '')}
-                onClick={() => setRDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))}>{d}</button>
-            ))}
-          </div>
+          <RepeatPick onChange={setRRule} />
           <label className="row-field"><span className="label">Saat (isteğe bağlı)</span>
             <input type="time" className="field" value={rTime} onChange={(e) => setRTime(e.target.value)} />
           </label>
-          <button className="btn btn-primary" disabled={!rTitle.trim() || !rDays.length}>Ekle</button>
+          <button className="btn btn-primary" disabled={!rTitle.trim() || !rRule}>Ekle</button>
         </form>
       </div>
     </section>
