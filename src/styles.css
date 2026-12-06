@@ -968,6 +968,7 @@ button:disabled { cursor: not-allowed; }
 .irow-t { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .irow-m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--faded); }
 .ichip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--ochre-bg); color: var(--coffee); font-weight: 600; }
+.ichip-top { align-self: flex-start; font-size: 11px; padding: 1px 7px; }
 .iok { color: var(--coffee); }
 .iok:hover { background: var(--ochre-bg); }
 .imove { flex: none; }
