@@ -65,6 +65,8 @@ a { color: var(--coffee); }
 .field-lg { font-size: 17px; line-height: 1.45; padding: 16px; border-radius: 16px; resize: none; border-color: var(--line); }
 textarea.field { resize: vertical; }
 .row-field { display: flex; flex-direction: column; gap: 6px; }
+.time-row { display: flex; gap: 8px; align-items: center; }
+.time-row .field { flex: 1; min-width: 0; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid transparent; font-size: 15px; font-weight: 600; }
 .btn-lg { min-height: 52px; border-radius: 14px; font-size: 16px; }
