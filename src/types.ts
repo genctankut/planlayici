@@ -1,3 +1,5 @@
+export type DayPart = 'morning' | 'work' | 'evening';
+
 export type Bucket = 'inbox' | 'plan' | 'waiting' | 'someday' | 'project';
 
 export interface Task {
@@ -27,6 +29,8 @@ export interface Task {
   w_inbox?: boolean;
   plan_week?: string | null; // "bu hafta bir ara": haftanın pazartesisi, gün belli değil
   w_plan?: boolean; // Dünya'da Plan'a atıldı, güne yerleşmeyi bekliyor
+  day_part?: DayPart | null; // hafta içi bölüm (saat yoksa); saat varsa saat belirler
+  day_order?: number | null; // gün içinde elle sıra
 }
 
 export interface Project {
