@@ -4,7 +4,7 @@ import { claude } from '../claude';
 
 // Link listeleri: linki yapıştır; ad, tür ve üçüncü sütun (konum / fiyat / site) dolar (Claude). Yanına not, tik.
 // Aynı bileşen: Yerler (Maps), Kıyafet, Teknoloji, genel Link listesi.
-export interface Place { id: string; url: string; name: string; kind: string; loc: string; note: string; done?: boolean; busy?: boolean }
+export interface Place { id: string; url: string; name: string; kind: string; loc: string; note: string; done?: boolean; busy?: boolean; x?: Record<string, string> }
 export type ListMode = 'place' | 'clothes' | 'tech' | 'link';
 
 export const LISTS: Record<ListMode, { title: string; desc: string; ph: string; col3: string; done: string; todo: string; kinds: string[] }> = {
@@ -14,7 +14,7 @@ export const LISTS: Record<ListMode, { title: string; desc: string; ph: string; 
     kinds: ['Mont', 'Ceket', 'Gömlek', 'Tişört', 'Kazak', 'Sweatshirt', 'Pantolon', 'Şort', 'Takım elbise', 'Ayakkabı', 'Spor ayakkabı', 'Çanta', 'Saat', 'Gözlük', 'Aksesuar', 'Spor giyim'] },
   tech: { title: 'Teknoloji listesi', desc: 'Ürün linki: ad, tür, fiyat, alındı', ph: 'Ürün linkini yapıştır (yanına not yazabilirsin)', col3: 'Fiyat', done: 'Alındı', todo: 'Alınmadı',
     kinds: ['Telefon', 'Bilgisayar', 'Tablet', 'Kulaklık', 'Akıllı saat', 'Kamera', 'Monitör', 'Klavye / mouse', 'Ev aleti', 'Akıllı ev', 'Oyun', 'Aksesuar', 'Yazılım'] },
-  link: { title: 'Link listesi', desc: 'Her link: ad, tür, site, bakıldı', ph: 'Linki yapıştır (yanına not yazabilirsin)', col3: 'Site', done: 'Bakıldı', todo: 'Bakılmadı',
+  link: { title: 'Link listesi', desc: 'Linki at, başlığı gelsin; yanında not', ph: 'Linki yapıştır (yanına not yazabilirsin)', col3: 'Site', done: 'Bakıldı', todo: 'Bakılmadı',
     kinds: ['Makale', 'Video', 'Ürün', 'Tarif', 'Mekan', 'Fikir', 'Araç', 'Kurs', 'Diğer'] }
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -24,7 +24,7 @@ const quickName = (u: string) => {
   try { const m = new URL(u).pathname.match(/\/maps\/place\/([^/]+)/)?.[1]; return m ? decodeURIComponent(m.replace(/\+/g, ' ')) : ''; } catch { return ''; }
 };
 
-export function Places({ items, onChange, mode = 'place' }: { items: Place[]; onChange: (fn: (items: Place[]) => Place[]) => void; mode?: ListMode }) {
+export function Places({ items, onChange, mode = 'place', cols = [], onCols }: { items: Place[]; onChange: (fn: (items: Place[]) => Place[]) => void; mode?: ListMode; cols?: string[]; onCols?: (c: string[]) => void }) {
   const L = LISTS[mode];
   const dl = 'pl-kinds-' + mode;
   const [v, setV] = useState('');
@@ -50,6 +50,52 @@ export function Places({ items, onChange, mode = 'place' }: { items: Place[]; on
 
   const list = items.filter((x) => (show === 'all' ? true : show === 'done' ? x.done : !x.done));
   const done = items.filter((x) => x.done).length;
+
+  if (mode === 'link') {
+    // Standart link listesi: Başlık + Not, istenirse ek sütunlar. Tik, tür, site yok.
+    const grid = { gridTemplateColumns: `minmax(0, 1.6fr) minmax(0, 1.4fr)${cols.map(() => ' minmax(0, 1fr)').join('')} 32px` };
+    const addCol = () => { const n = window.prompt('Yeni sütunun adı', ''); if (n?.trim()) onCols?.([...cols, n.trim()]); };
+    const editCol = (i: number) => {
+      const n = window.prompt('Sütun adı (silmek için boş bırak)', cols[i]);
+      if (n === null) return;
+      if (!n.trim()) { if (window.confirm(`"${cols[i]}" sütunu silinsin mi?`)) onCols?.(cols.filter((_, j) => j !== i)); return; }
+      onCols?.(cols.map((c, j) => (j === i ? n.trim() : c)));
+      if (n.trim() !== cols[i]) onChange((xs) => xs.map((x) => (x.x?.[cols[i]] ? { ...x, x: { ...x.x, [n.trim()]: x.x[cols[i]] } } : x)));
+    };
+    return (
+      <div className="pl pl-simple">
+        <form className="pl-add" onSubmit={(e) => { e.preventDefault(); addOne(v); }}>
+          <Icon name="link" size={15} />
+          <input value={v} onChange={(e) => setV(e.target.value)} inputMode="url" placeholder={L.ph} aria-label="Link"
+            onPaste={(e) => { const t = e.clipboardData.getData('text'); if (urlIn(t) && !v) { e.preventDefault(); addOne(t); } }} />
+          <button className="btn btn-primary bbtn-sm" disabled={!v.trim()}>Ekle</button>
+        </form>
+        {err && <small className="error">{err}</small>}
+        {items.length > 0 && (
+          <div className="pl-t" role="table" aria-label={L.title}>
+            <div className="pl-h" role="row" style={grid}>
+              <span role="columnheader">Başlık</span>
+              <span role="columnheader">Not</span>
+              {cols.map((c, i) => <button key={c + i} type="button" role="columnheader" className="pl-colh" title="Adını değiştir ya da sil" onClick={() => editCol(i)}>{c}</button>)}
+              <span />
+            </div>
+            {items.map((x) => (
+              <div key={x.id} className="pl-r" role="row" style={grid}>
+                <span className="pl-name">
+                  <input value={x.name} placeholder={x.busy ? 'Başlık alınıyor…' : 'Başlık'} aria-label="Başlık" onChange={(e) => set(x.id, { name: e.target.value })} />
+                  <a href={x.url} target="_blank" rel="noreferrer" className="icon-btn" aria-label="Linki aç" title="Linki aç"><Icon name="link" size={14} /></a>
+                </span>
+                <input className="pl-note" value={x.note} placeholder="Not" aria-label="Not" onChange={(e) => set(x.id, { note: e.target.value })} />
+                {cols.map((c) => <input key={c} className="pl-x" value={x.x?.[c] ?? ''} placeholder={c} aria-label={c} onChange={(e) => set(x.id, { x: { ...x.x, [c]: e.target.value } })} />)}
+                <button type="button" className="icon-btn pl-del" aria-label="Satırı sil" onClick={() => { if (window.confirm(`"${x.name || 'Bu link'}" listeden silinsin mi?`)) onChange((xs) => xs.filter((y) => y.id !== x.id)); }}><Icon name="close" size={14} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        {onCols && <button type="button" className="text-btn pl-addcol" onClick={addCol}>+ Sütun ekle</button>}
+      </div>
+    );
+  }
 
   return (
     <div className="pl">
