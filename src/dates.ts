@@ -39,3 +39,14 @@ export function longDate(s: string): string {
 export function shortTime(t: string | null): string {
   return t ? t.slice(0, 5) : '';
 }
+// Planla ekranının açılış haftası: Pazar 17:00'den sonra (İstanbul saati) gelecek hafta, yoksa bu hafta.
+export function planWeekStart(now: Date = new Date()): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+      .formatToParts(now)
+      .map((x) => [x.type, x.value])
+  );
+  const day = `${p.year}-${p.month}-${p.day}`;
+  const mon = mondayOf(day);
+  return p.weekday === 'Sun' && Number(p.hour) >= 17 ? addDays(mon, 7) : mon;
+}

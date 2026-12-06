@@ -236,6 +236,8 @@ textarea.field { resize: vertical; }
 .pday-head b { font-family: var(--head); font-size: 16px; }
 .is-today .pday-head b { color: var(--coffee); }
 .pday-head small { color: var(--muted); font-weight: 500; }
+.pday-wx { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pday-wx small { font-weight: 500; color: var(--faded); }
 .pday-load { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pday-load.is-full { color: var(--clay); }
 .plbl { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faded); margin-top: 4px; }

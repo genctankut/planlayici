@@ -21,7 +21,8 @@ const collide: CollisionDetection = (args) => {
 };
 import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
-import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
+import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
+import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
 import type { Task, WorkEvent } from '../types';
@@ -201,10 +202,12 @@ function DayCol({
   onHideEv,
   picking,
   onTap,
-  render
+  render,
+  wx
 }: {
   day: string;
   idx: number;
+  wx?: DayWeather;
   events: WorkEvent[];
   tasks: Task[];
   picks: Set<string>;
@@ -230,6 +233,11 @@ function DayCol({
       <div className="pday-head">
         <b>{DAY_SHORT[idx]}</b>
         <small>{parse(day).getDate()} {MONTHS[parse(day).getMonth()].slice(0, 3)}</small>
+        {wx && (
+          <span className="pday-wx" title={`İstanbul: ${describeCode(wx.code)}, en yüksek ${wx.max}°, en düşük ${wx.min}°`}>
+            <span aria-hidden="true">{weatherEmoji(wx.code)}</span> {wx.max}°<small>/{wx.min}°</small>
+          </span>
+        )}
       </div>
       {events.length > 0 && (
         <button type="button" className={'pwork' + (openWork ? ' is-open' : '')} aria-expanded={openWork} onClick={() => setOpenWork((v) => !v)}>
@@ -280,9 +288,17 @@ function Panel({ id, title, hint, n, action, children }: { id: string; title: st
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, addWorld, add, claudeOff, classifying } = useStore();
+  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, addWorld, add, claudeOff, classifying, settings } = useStore();
   const t0 = today();
-  const [start, setStart] = useState(mondayOf(t0));
+  const thisWeek = mondayOf(t0);
+  const home = planWeekStart();
+  const [start, setStart] = useState(home);
+  const [wx, setWx] = useState<Record<string, DayWeather>>({});
+  useEffect(() => {
+    let live = true;
+    fetchDaily(settings.weather_lat, settings.weather_lon).then((w) => live && setWx(w));
+    return () => { live = false; };
+  }, [settings.weather_lat, settings.weather_lon]);
   const [brief, setBrief] = useState<WeekBrief | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cErr, setCErr] = useState<string | null>(null);
@@ -490,7 +506,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setStart(addDays(start, -7))}><Icon name="left" /></button>
           <b className="plan-range">{range}</b>
           <button type="button" className="icon-btn" aria-label="Sonraki hafta" onClick={() => setStart(addDays(start, 7))}><Icon name="right" /></button>
-          {start !== mondayOf(t0) && <button type="button" className="text-btn" onClick={() => setStart(mondayOf(t0))}>Bu hafta</button>}
+          {start !== thisWeek && <button type="button" className="text-btn" onClick={() => setStart(thisWeek)}>Bu hafta</button>}
+          {home !== thisWeek && start !== home && <button type="button" className="text-btn" onClick={() => setStart(home)}>Gelecek hafta</button>}
           {end >= t0 && (
             <button type="button" className="btn btn-primary pbtn-sm" disabled={thinking || !!claudeOff} onClick={askWeek} title={claudeOff || undefined}>
               <Icon name="spark" size={15} /> {thinking ? 'Claude düşünüyor…' : brief ? 'Claude yeniden önersin' : 'Claude önersin'}
@@ -592,6 +609,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 picking={!!picked}
                 onTap={(day) => picked && toDay(picked.id, day)}
                 render={(t) => card(t, 'day')}
+                wx={wx[d]}
               />
             ))}
             <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'day')} />
