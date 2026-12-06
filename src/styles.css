@@ -896,3 +896,30 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 761px) { .wflash { bottom: 28px; } }
 .wsub .is-dragging { opacity: .35; }
 .wsub .wrow { cursor: grab; }
+/* Haftalık: "Bu hafta bir ara" kutusu, tek "İş 08–17" kutusu, girilecek toplantı seçimi */
+.pweekbox { background: var(--cream); border: 1px dashed var(--line-2); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pweekbox.is-over, .pweekbox.is-pickable { border-color: var(--coffee); background: var(--ochre-bg); }
+.pweekbox-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pweekbox-add { display: flex; gap: 8px; }
+.pweekbox-add .field { flex: 1; min-width: 0; padding: 9px 12px; font-size: 15px; background: #fff; }
+.pweekbox-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.pweekbox-list .pc { max-width: 260px; }
+.pwork { width: 100%; text-align: left; border: 0; border-left: 3px solid #36505C; background: var(--slate); color: #fff; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; font-size: 12px; }
+.pwork b { font-size: 13px; }
+.pwork span { color: #DCE6EF; }
+.pwork .pwork-vip { color: #fff; background: #B3261E; border-radius: 999px; padding: 0 7px; align-self: flex-start; font-weight: 700; margin-top: 2px; }
+.pwork-list { display: flex; flex-direction: column; gap: 3px; }
+.pwork-hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.pmeet-pick { display: flex; gap: 6px; align-items: flex-start; text-align: left; width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 5px 6px; font-size: 12px; color: var(--text); }
+.pmeet-pick .pc-time { color: var(--slate); flex: none; }
+.pmeet-t { overflow-wrap: anywhere; }
+.pmeet-box { flex: none; width: 16px; height: 16px; border: 1.5px solid var(--line-2); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.pmeet-pick.is-on { border-color: var(--slate); background: var(--slate-bg); }
+.pmeet-pick.is-on .pmeet-box { background: var(--slate); border-color: var(--slate); color: #fff; }
+.pmeet-pick.is-vip { border-color: #B3261E; color: #8C1D18; background: #FCE8E6; }
+.pmeet-pick.is-vip .pc-time { color: #B3261E; }
+.pmeet-pick.is-vip.is-on .pmeet-box { background: #B3261E; border-color: #B3261E; }
+.pmeet.is-vip { background: #B3261E; border-left-color: #7A1A14; }
+.pmeet.is-vip .pc-time { color: #FFDAD6; }
+.plegend .is-vip { background: #B3261E; }
+@media (pointer: coarse) { .pmeet-pick { min-height: 40px; align-items: center; } }

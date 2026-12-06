@@ -23,6 +23,7 @@ export interface NewTask {
   time_of_day?: string | null;
   project_id?: string | null;
   due_date?: string | null;
+  plan_week?: string | null;
 }
 
 interface Store {
@@ -193,6 +194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       area: n.area ?? null,
       link: n.link ?? null,
       time_of_day: n.time_of_day ?? null,
+      ...(n.plan_week ? { plan_week: n.plan_week } : {}),
       ...(n.project_id ? { project_id: n.project_id, due_date: n.due_date ?? null } : {}),
       waiting_since: n.bucket === 'waiting' ? today() : null,
       sort_order: Date.now() / 1e6,
