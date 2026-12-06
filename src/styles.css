@@ -225,7 +225,7 @@ textarea.field { resize: vertical; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 
 .pweek-scroll { overflow-x: auto; border-radius: 16px; -webkit-overflow-scrolling: touch; }
-.pweek { display: grid; grid-template-columns: repeat(7, minmax(150px, 1fr)); gap: 8px; min-width: 1080px; }
+.pweek { display: grid; grid-template-columns: repeat(8, minmax(140px, 1fr)); gap: 8px; min-width: 1160px; }
 .pday { background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 360px; transition: background .12s, border-color .12s; }
 .pday.is-today { border-color: var(--coffee); }
 .pday.is-past { background: transparent; }
@@ -289,7 +289,7 @@ textarea.field { resize: vertical; }
 @media (max-width: 1300px) { .plower { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) {
   .plan-brief, .plower { grid-template-columns: 1fr; }
-  .pweek { grid-template-columns: repeat(7, 160px); min-width: 0; }
+  .pweek { grid-template-columns: repeat(8, 160px); min-width: 0; }
   .pworlds { flex-wrap: nowrap; overflow-x: auto; }
   .pworld { flex: none; }
 }
@@ -897,13 +897,6 @@ button:disabled { cursor: not-allowed; }
 .wsub .is-dragging { opacity: .35; }
 .wsub .wrow { cursor: grab; }
 /* Haftalık: "Bu hafta bir ara" kutusu, tek "İş 08–17" kutusu, girilecek toplantı seçimi */
-.pweekbox { background: var(--cream); border: 1px dashed var(--line-2); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.pweekbox.is-over, .pweekbox.is-pickable { border-color: var(--coffee); background: var(--ochre-bg); }
-.pweekbox-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.pweekbox-add { display: flex; gap: 8px; }
-.pweekbox-add .field { flex: 1; min-width: 0; padding: 9px 12px; font-size: 15px; background: #fff; }
-.pweekbox-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.pweekbox-list .pc { max-width: 260px; }
 .pwork { width: 100%; text-align: left; border: 0; border-left: 3px solid #36505C; background: var(--slate); color: #fff; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; font-size: 12px; }
 .pwork b { font-size: 13px; }
 .pwork span { color: #DCE6EF; }
@@ -923,3 +916,10 @@ button:disabled { cursor: not-allowed; }
 .pmeet.is-vip .pc-time { color: #FFDAD6; }
 .plegend .is-vip { background: #B3261E; }
 @media (pointer: coarse) { .pmeet-pick { min-height: 40px; align-items: center; } }
+.pnewbox { background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pnewbox-add { display: flex; gap: 8px; }
+.pnewbox-add .field { flex: 1; min-width: 0; padding: 9px 12px; font-size: 15px; background: #fff; }
+.pnewbox-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.pnewbox-list .pc { max-width: 260px; }
+.pday-week { border-style: dashed; border-color: var(--line-2); background: #FBF6EC; }
+@media (max-width: 760px) { .pweek.wweek7 { grid-template-columns: repeat(7, 160px); } }

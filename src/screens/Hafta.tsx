@@ -47,25 +47,38 @@ const VIP = ['asuman durukan', 'ayça uraloğlu', 'ayca uraloglu'];
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/\s+/g, ' ');
 const isVip = (e: WorkEvent) => { const a = norm(e.attendees || ''); return VIP.some((v) => a.includes(v)); };
 
-// "Bu hafta bir ara": gün belli olmayan haftalık işler + hızlı ekleme.
-function WeekBox({ tasks, picking, onTap, onAdd, render }: { tasks: Task[]; picking: boolean; onTap: () => void; onAdd: (title: string) => void; render: (t: Task) => React.ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: 'week' });
+// Yeni iş kutusu: yaz, Enter. Eklenen iş burada durur; güne ya da "Bu hafta bir ara"ya sürüklenir.
+function NewBox({ tasks, onAdd, render }: { tasks: Task[]; onAdd: (title: string) => void; render: (t: Task) => React.ReactNode }) {
   const [v, setV] = useState('');
+  return (
+    <div className="pnewbox">
+      <form className="pnewbox-add" onSubmit={(e) => { e.preventDefault(); const t = v.trim(); if (t) { onAdd(t); setV(''); } }}>
+        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="Yeni iş yaz, Enter ile ekle" aria-label="Yeni iş ekle" enterKeyHint="done" />
+        <button type="submit" className="btn btn-primary pbtn-sm" disabled={!v.trim()}><Icon name="plus" size={15} /> Ekle</button>
+      </form>
+      {tasks.length > 0 && (
+        <>
+          <span className="muted small">Güne ya da "Bu hafta bir ara"ya sürükle (ya da dokun, sonra hedefe dokun).</span>
+          <div className="pnewbox-list">{tasks.map(render)}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// "Bu hafta bir ara": gün belli olmayan haftalık işler. Günlerin yanında ayrı sütun.
+function WeekCol({ tasks, picking, onTap, render }: { tasks: Task[]; picking: boolean; onTap: () => void; render: (t: Task) => React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'week' });
   return (
     <div
       ref={setNodeRef}
-      className={'pweekbox' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
-      onClick={(e) => { if (picking && !(e.target as HTMLElement).closest('.pc,input,form')) onTap(); }}
+      className={'pday pday-week' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
+      onClick={(e) => { if (picking && !(e.target as HTMLElement).closest('.pc')) onTap(); }}
     >
-      <div className="pweekbox-h"><b>Bu hafta bir ara</b><span className="muted small">Gün belli değil. Günü belli olunca güne sürükle.</span></div>
-      <form className="pweekbox-add" onSubmit={(e) => { e.preventDefault(); const t = v.trim(); if (t) { onAdd(t); setV(''); } }}>
-        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="Aklına geleni yaz, Enter ile ekle" aria-label="Bu haftaya iş ekle" enterKeyHint="done" />
-        <button type="submit" className="btn btn-primary pbtn-sm" disabled={!v.trim()}><Icon name="plus" size={15} /> Ekle</button>
-      </form>
-      <div className="pweekbox-list">
-        {tasks.length === 0 && <span className="muted small">{picking ? 'Buraya dokun' : 'Henüz iş yok.'}</span>}
-        {tasks.map(render)}
-      </div>
+      <div className="pday-head"><b>Bu hafta</b><small>bir ara</small></div>
+      <div className="plbl">Gün belli değil</div>
+      {tasks.map(render)}
+      <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
     </div>
   );
 }
@@ -313,7 +326,9 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
 
   const open = tasks.filter((t) => !t.done_at);
   const weekly = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && t.plan_week === start);
-  const inbox = open.filter((t) => (t.bucket === 'inbox' && !t.needs_review) || (t.bucket === 'plan' && !t.scheduled_date && !t.area && !t.plan_week));
+  // Yeni iş kutusundan eklenip henüz yerleşmemiş olanlar
+  const fresh = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.area && !t.plan_week);
+  const inbox = open.filter((t) => t.bucket === 'inbox' && !t.needs_review);
   const review = open.filter((t) => t.needs_review);
   const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
@@ -342,9 +357,9 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     setPicked(null);
     say('Bu haftaya eklendi, gün belli değil');
   };
-  const addWeek = async (title: string) => {
-    const t = await add({ title, bucket: 'plan', scheduled_date: null, plan_week: start });
-    if (t) say('Bu haftaya eklendi');
+  const addNew = async (title: string) => {
+    const t = await add({ title, bucket: 'plan', scheduled_date: null });
+    if (t) say('Eklendi, şimdi güne ya da haftaya at');
   };
   const toWorld = (id: string, w: string) => {
     const t = find(id);
@@ -358,7 +373,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     const t = find(id);
     if (!t) return;
     // Günden geri: dünyası varsa dünyaya, yoksa Inbox'a döner
-    update(id, t.area ? { scheduled_date: null } : { bucket: 'inbox', scheduled_date: null });
+    update(id, t.area ? { scheduled_date: null, plan_week: null } : { bucket: 'inbox', scheduled_date: null, plan_week: null });
     say(t.area ? `${t.area} dünyasına döndü` : "Inbox'a döndü");
   };
 
@@ -513,7 +528,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </div>
         )}
 
-        {end >= t0 && <WeekBox tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} onAdd={addWeek} render={(t) => card(t, 'mini')} />}
+        <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
         <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span></div>
         <div className="pweek-scroll" ref={weekRef}>
           <div className="pweek">
@@ -531,6 +546,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 render={(t) => card(t, 'day')}
               />
             ))}
+            <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'day')} />
           </div>
         </div>
 
