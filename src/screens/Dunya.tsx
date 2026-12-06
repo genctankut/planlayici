@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { createPortal } from 'react-dom';
 import { taskToPage } from '../toPage';
+import { useSide } from '../side';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
@@ -51,6 +53,7 @@ function Drop({ id, className, children }: { id: string; className?: string; chi
 
 export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff, toggleDone, remove } = useStore();
+  const { slot: sideSlot } = useSide();
   const [wid, setWid] = useState<string | null>(() => { try { return localStorage.getItem('dunya-secili'); } catch { return null; } });
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
@@ -348,22 +351,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
     if (error) setErr(error.message);
   };
 
-  return (
-    <DndContext sensors={sensors}
-      onDragStart={(e) => { const id = String(e.active.id); if (id.startsWith('side:')) setDragS(sideLabel(id.slice(5))); else setDragT(tasks.find((t) => t.id === id) || null); }}
-      onDragCancel={() => { setDragT(null); setDragS(null); }}
-      onDragEnd={(e) => {
-        const id = String(e.active.id), to = e.over ? String(e.over.id) : '';
-        setDragT(null); setDragS(null);
-        if (!to) return;
-        if (id.startsWith('side:')) { if (to.startsWith('to:')) reorderSide(id.slice(5), to.slice(3)); return; }
-        const t = tasks.find((x) => x.id === id);
-        if (!t) return;
-        // Sol menü: sayfaya ya da Görevler/Plan başlığına bırakma
-        const dest = to === 'to:gorev' ? 'sec:gorev' : to === 'to:plan' ? 'sec:plan' : to.startsWith('to:p:') ? 'page:' + to.slice(5) : to.startsWith('to:') ? '' : to;
-        if (dest) dropTask(t, dest);
-      }}>
-    <div className="wapp">
+  const sideNav = (
       <nav className="wside" aria-label="Dünyalar">
         <span className="wside-h">Dünyalar</span>
         {worlds.map((w) => {
@@ -432,6 +420,25 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
           </form>
         )}
       </nav>
+  );
+
+  return (
+    <DndContext sensors={sensors}
+      onDragStart={(e) => { const id = String(e.active.id); if (id.startsWith('side:')) setDragS(sideLabel(id.slice(5))); else setDragT(tasks.find((t) => t.id === id) || null); }}
+      onDragCancel={() => { setDragT(null); setDragS(null); }}
+      onDragEnd={(e) => {
+        const id = String(e.active.id), to = e.over ? String(e.over.id) : '';
+        setDragT(null); setDragS(null);
+        if (!to) return;
+        if (id.startsWith('side:')) { if (to.startsWith('to:')) reorderSide(id.slice(5), to.slice(3)); return; }
+        const t = tasks.find((x) => x.id === id);
+        if (!t) return;
+        // Sol menü: sayfaya ya da Görevler/Plan başlığına bırakma
+        const dest = to === 'to:gorev' ? 'sec:gorev' : to === 'to:plan' ? 'sec:plan' : to.startsWith('to:p:') ? 'page:' + to.slice(5) : to.startsWith('to:') ? '' : to;
+        if (dest) dropTask(t, dest);
+      }}>
+    <div className={'wapp' + (sideSlot ? ' wapp-solo' : '')}>
+      {sideSlot ? createPortal(sideNav, sideSlot) : sideNav}
 
       {edit ? (
         <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={folders} where={world.name} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />

@@ -884,3 +884,73 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 761px) { .wflash { bottom: 28px; } }
 .wsub .is-dragging { opacity: .35; }
 .wsub .wrow { cursor: grab; }
+
+/* ---- Sabit sol menü (masaüstü): Inbox · Bugün · Planla · Dünya ---- */
+.app-wide { flex-direction: row; align-items: stretch; }
+.gmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-wide .main-wide { padding: 28px 32px 48px; }
+.gside { position: sticky; top: 0; flex: none; width: 248px; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 12px; background: var(--cream); border-right: 1px solid var(--line); }
+.gside .brand { padding: 0 10px 14px; }
+.gnav { display: flex; align-items: center; border-radius: 10px; }
+.gnav:hover { background: var(--sand); }
+.gnav.is-on { background: var(--text); color: var(--cream); }
+.gnav-b { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 10px; border: 0; background: transparent; color: inherit; font-size: 15px; font-weight: 600; text-align: left; }
+.gnav-n { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--faded); font-variant-numeric: tabular-nums; }
+.gnav.is-on .gnav-n { color: var(--line-2); }
+.gnav-arrow { flex: none; width: 34px; height: 34px; border: 0; background: transparent; color: inherit; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; opacity: .7; }
+.gnav-arrow:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
+.gsub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 8px 19px; padding-left: 10px; border-left: 1px solid var(--line); }
+.gsub:empty { display: none; }
+.gsub-b { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; background: transparent; border-radius: 8px; color: var(--muted); font-size: 13.5px; text-align: left; }
+.gsub-b small { margin-left: auto; font-size: 11px; color: var(--faded); }
+.gsub-b:hover { background: var(--sand); color: var(--text); }
+.gsub-b.is-on { background: var(--ochre-bg); color: var(--coffee); font-weight: 600; }
+.gside-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 6px 0; border-top: 1px solid var(--line); }
+.gdrop { border-radius: 10px; }
+.gdrop.is-over { outline: 2px dashed var(--coffee); background: var(--ochre-bg); }
+/* Dünya ekranının ağacı sol menüye taşınınca kart görünümü kalkar */
+.gslot .wside { position: static; max-height: none; overflow: visible; background: none; border: 0; padding: 0; }
+.gslot .wside-h { display: none; }
+.gslot .wsub { margin-left: 8px; }
+.wapp.wapp-solo { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- Inbox ---- */
+.ih-n { font-size: 14px; font-weight: 500; color: var(--faded); font-family: var(--mono); margin-left: 4px; vertical-align: middle; }
+.app-wide .screen.inbox { max-width: 820px; }
+.icap { display: flex; gap: 8px; }
+.icap .field { flex: 1; }
+.ilist { list-style: none; margin: 0; padding: 2px 10px; display: flex; flex-direction: column; background: var(--cream); border: 1px solid var(--line); border-radius: 14px; }
+.irow { display: flex; align-items: center; gap: 10px; padding: 8px 0; min-height: 52px; touch-action: manipulation; }
+.irow + .irow { border-top: 1px solid var(--line); }
+.irow.is-dragging { opacity: .35; }
+.igrip { color: var(--faded); cursor: grab; display: inline-flex; opacity: .55; }
+.irow:hover .igrip { opacity: 1; }
+.irow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; border: 0; background: transparent; text-align: left; padding: 2px 0; }
+.irow-t { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.irow-m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--faded); }
+.ichip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--ochre-bg); color: var(--coffee); font-weight: 600; }
+.iok { color: var(--coffee); }
+.iok:hover { background: var(--ochre-bg); }
+.imove { flex: none; }
+.iempty { padding: 28px 12px; text-align: center; color: var(--muted); background: var(--cream); border: 1px dashed var(--line-2); border-radius: 14px; }
+.idrag { padding: 10px 14px; background: var(--paper); border: 1px solid var(--coffee); border-radius: 12px; box-shadow: 0 10px 24px rgba(59, 42, 30, .18); font-size: 14px; max-width: 320px; cursor: grabbing; }
+.itop { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.itree { display: flex; flex-direction: column; gap: 1px; }
+.itree-row { display: flex; align-items: center; }
+.itree-arrow { flex: none; width: 26px; height: 32px; border: 0; background: transparent; border-radius: 7px; color: var(--faded); display: inline-flex; align-items: center; justify-content: center; }
+.itree-arrow:hover { background: var(--sand); color: var(--text); }
+.itree-in { display: flex; flex-direction: column; gap: 1px; padding-left: 14px; }
+.itg { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; background: transparent; border-radius: 8px; color: var(--muted); font-size: 13.5px; text-align: left; }
+.itg:hover { background: var(--sand); color: var(--text); }
+.itg-world { color: var(--text); font-weight: 600; flex: 1; min-width: 0; }
+.itg-page { color: var(--text); }
+.itg-c { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--faded); }
+.itg.is-over { background: var(--ochre-bg); color: var(--coffee); outline: 2px dashed var(--coffee); outline-offset: -2px; }
+.itg-empty { font-size: 12px; color: var(--faded); padding: 2px 10px; }
+.sheet .itree .itg, .sheet .itree-arrow { min-height: 42px; }
+
+/* Alt menü 4 sekme + Inbox sayısı */
+.bottom-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nav-ic { position: relative; display: inline-flex; }
+.nav-n { position: absolute; top: -5px; left: 100%; margin-left: -6px; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 999px; background: var(--coffee); color: var(--on-coffee); font-weight: 600; }
+@media (pointer: coarse) { .gnav-arrow, .itree-arrow { min-width: 44px; min-height: 44px; } .itg { min-height: 44px; } }
