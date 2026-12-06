@@ -15,10 +15,11 @@ import {
   type DragEndEvent
 } from '@dnd-kit/core';
 
-// Önce parmağın/imlecin altındaki hedef; yoksa en çok örtüşen.
+// Önce parmağın/imlecin altındaki hedef (kart > gün bölümü > diğerleri); yoksa en çok örtüşen.
+const rank = (id: string) => (id.startsWith('card:') ? 0 : id.startsWith('part:') ? 1 : 2);
 const collide: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
-  return hits.length ? hits : rectIntersection(args);
+  const hits = pointerWithin(args).filter((h) => String(h.id) !== 'card:' + String(args.active.id));
+  return hits.length ? hits.sort((a, b) => rank(String(a.id)) - rank(String(b.id))) : rectIntersection(args);
 };
 import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
@@ -27,7 +28,23 @@ import { addDays, DAY_LONG, DAY_SHORT, mondayOf, MONTHS, parse, planWeekStart, s
 import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
-import type { Task, WorkEvent, World } from '../types';
+import type { DayPart, Task, WorkEvent, World } from '../types';
+
+// Hafta içi gün 3 bölüm: Sabah 06–08, İş 08–17, 17 sonrası.
+// Saati olan iş saatine göre; saatsiz iş sürüklendiği bölümde; hiç bilgi yoksa İş dünyası İş'e, diğerleri 17 sonrası'na.
+const PARTS: { id: DayPart; name: string; range: string }[] = [
+  { id: 'morning', name: 'Sabah', range: '06–08' },
+  { id: 'work', name: 'İş', range: '08–17' },
+  { id: 'evening', name: '17 sonrası', range: '' }
+];
+const hourPart = (tm: string): DayPart => { const h = Number(tm.slice(0, 2)); return h < 8 ? 'morning' : h < 17 ? 'work' : 'evening'; };
+const partOf = (t: Task): DayPart => (t.time_of_day ? hourPart(t.time_of_day) : t.day_part || (t.area === 'İş' ? 'work' : 'evening'));
+const isWeekday = (day: string) => (parse(day).getDay() + 6) % 7 < 5;
+const tkey = (t: Task) => t.time_of_day || '99';
+const byOrder = (a: Task, b: Task) =>
+  Number(!!a.done_at) - Number(!!b.done_at) || (a.day_order ?? 1e12) - (b.day_order ?? 1e12) || tkey(a).localeCompare(tkey(b)) || a.created_at.localeCompare(b.created_at);
+const pointY = (e: Event) => ('touches' in e ? ((e as TouchEvent).touches[0] || (e as TouchEvent).changedTouches[0])?.clientY ?? 0 : (e as PointerEvent).clientY);
+type DropAt = { id: string; after: boolean } | null;
 
 // Haftalık Planlama: 7 gün yan yana (dünyaya bırakma sol menüde), altta Inbox / Onay bekleyenler / Claude önerileri / Planlanacaklar (dünyalarda Plan'a atılanlar).
 // Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık metni düzeltir.
@@ -124,10 +141,12 @@ function Card({
   onEdit,
   editing,
   onOpen,
+  dropAt,
   children
 }: {
   task: Task;
   kind: 'day' | 'mini' | 'card';
+  dropAt?: DropAt;
   picked: boolean;
   onPick: (t: Task) => void;
   onEdit: (t: Task, title: string | null) => void;
@@ -136,6 +155,8 @@ function Card({
   children?: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id, disabled: editing });
+  // Gün kartları kendi aralarında sıralanır: üstüne bırakılan kart önüne/arkasına girer.
+  const drop = useDroppable({ id: 'card:' + task.id, disabled: kind !== 'day' });
   const [val, setVal] = useState(task.title);
   useEffect(() => setVal(task.title), [task.title, editing]);
   const cls =
@@ -143,10 +164,11 @@ function Card({
     (task.recurrence_id ? ' is-rout' : '') +
     (task.done_at ? ' is-done' : '') +
     (picked ? ' is-picked' : '') +
-    (isDragging ? ' is-ghost' : '');
+    (isDragging ? ' is-ghost' : '') +
+    (dropAt?.id === task.id ? (dropAt.after ? ' is-drop-after' : ' is-drop-before') : '');
   return (
     <div
-      ref={setNodeRef}
+      ref={(n) => { setNodeRef(n); drop.setNodeRef(n); }}
       className={cls}
       {...listeners}
       {...attributes}
@@ -190,6 +212,26 @@ function Card({
   );
 }
 
+// Hafta içi gün bölümü: bırakma/dokunma yeri
+function PartBox({ day, part, picking, onTap, empty, children }: { day: string; part: (typeof PARTS)[number]; picking: boolean; onTap: (day: string, part: DayPart) => void; empty: boolean; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `part:${day}:${part.id}` });
+  return (
+    <div
+      ref={setNodeRef}
+      className={'ppart ppart-' + part.id + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
+      onClick={(e) => {
+        if (!picking || (e.target as HTMLElement).closest('.pc,button')) return;
+        e.stopPropagation();
+        onTap(day, part.id);
+      }}
+    >
+      <div className="ppart-h">{part.name}{part.range && <small>{part.range}</small>}</div>
+      {children}
+      {empty && <div className="ppart-empty">{picking ? 'Buraya dokun' : 'Boş'}</div>}
+    </div>
+  );
+}
+
 function DayCol({
   day,
   idx,
@@ -200,10 +242,12 @@ function DayCol({
   onHideEv,
   picking,
   onTap,
+  onTapPart,
   render,
   wx
 }: {
   day: string;
+  onTapPart: (day: string, part: DayPart) => void;
   idx: number;
   wx?: DayWeather;
   events: WorkEvent[];
@@ -237,23 +281,51 @@ function DayCol({
           </span>
         )}
       </div>
-      {events.length > 0 && (
-        <button type="button" className={'pwork' + (openWork ? ' is-open' : '')} aria-expanded={openWork} onClick={() => setOpenWork((v) => !v)}>
-          <b>İş 08–17</b>
-          <span>{events.length} toplantı{going.length > 0 && ` · ${going.length} giriyorum`}</span>
-          {vip > 0 && <span className="pwork-vip">{vip} önemli</span>}
-        </button>
+      {isWeekday(day) ? (
+        PARTS.map((p) => {
+          const list = tasks.filter((t) => partOf(t) === p.id);
+          const work = p.id === 'work';
+          return (
+            <PartBox key={p.id} day={day} part={p} picking={picking} onTap={onTapPart} empty={list.length === 0 && !(work && events.length)}>
+              {work && events.length > 0 && (
+                <button type="button" className={'pwork' + (openWork ? ' is-open' : '')} aria-expanded={openWork} onClick={() => setOpenWork((v) => !v)}>
+                  <b>{events.length} toplantı</b>
+                  {going.length > 0 && <span>{going.length} giriyorum</span>}
+                  {vip > 0 && <span className="pwork-vip">{vip} önemli</span>}
+                </button>
+              )}
+              {work && openWork && (
+                <div className="pwork-list">
+                  <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
+                  {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
+                </div>
+              )}
+              {work && !openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
+              {list.map(render)}
+            </PartBox>
+          );
+        })
+      ) : (
+        <>
+        {events.length > 0 && (
+          <button type="button" className={'pwork' + (openWork ? ' is-open' : '')} aria-expanded={openWork} onClick={() => setOpenWork((v) => !v)}>
+            <b>İş 08–17</b>
+            <span>{events.length} toplantı{going.length > 0 && ` · ${going.length} giriyorum`}</span>
+            {vip > 0 && <span className="pwork-vip">{vip} önemli</span>}
+          </button>
+        )}
+        {openWork && (
+          <div className="pwork-list">
+            <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
+            {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
+          </div>
+        )}
+        {!openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
+        <div className="plbl">Yapılacaklar</div>
+        {tasks.map(render)}
+          <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
+        </>
       )}
-      {openWork && (
-        <div className="pwork-list">
-          <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
-          {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
-        </div>
-      )}
-      {!openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
-      <div className="plbl">Yapılacaklar</div>
-      {tasks.map(render)}
-      <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
     </div>
   );
 }
@@ -375,17 +447,71 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   const dayTasks = (d: string) =>
     tasks
       .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
-      .sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
+      .sort(byOrder);
 
   const find = (id: string) => tasks.find((t) => t.id === id);
 
   const toDay = (id: string, day: string) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false });
+    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false, day_part: null, day_order: null });
     setPicked(null);
     say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
   };
+  // Güne / bölüme yerleştir; targetId verilirse o kartın önüne (after: arkasına). Bölümdeki sıra 10, 20, 30… diye kaydedilir.
+  const placeAt = (id: string, day: string, part: DayPart | null, targetId: string | null, after = false) => {
+    const t = find(id);
+    if (!t) return;
+    const list = dayTasks(day).filter((x) => x.id !== id && (!part || partOf(x) === part));
+    let i = targetId ? list.findIndex((x) => x.id === targetId) : -1;
+    i = i < 0 ? list.length : i + (after ? 1 : 0);
+    list.splice(i, 0, t);
+    const moved = t.scheduled_date !== day || t.bucket !== 'plan';
+    // Başka bölüme geçen işin saati o bölüme uymuyorsa saat kalkar (bölüm saati belirler).
+    const dropTime = !!part && !!t.time_of_day && hourPart(t.time_of_day) !== part;
+    const patch: Partial<Task> = {
+      ...(moved ? { bucket: 'plan' as const, scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false } : {}),
+      day_part: part,
+      ...(dropTime ? { time_of_day: null } : {})
+    };
+    list.forEach((x, n) => {
+      const o = (n + 1) * 10;
+      if (x.id === id) update(id, { ...patch, day_order: o });
+      else if (x.day_order !== o) update(x.id, { day_order: o });
+    });
+    setPicked(null);
+    const pn = part ? PARTS.find((p) => p.id === part)!.name : '';
+    if (dropTime) say(`${pn} bölümüne taşındı, saati kaldırıldı`);
+    else if (moved) say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]}${pn ? ' · ' + pn : ''} eklendi`);
+    else if (part && partOf(t) !== part) say(`${pn} bölümüne taşındı`);
+  };
+  // Kartın üstüne bırakma: imleç kartın alt yarısındaysa arkasına
+  const [dropAt, setDropAt] = useState<DropAt>(null);
+  // Sürüklerken imlecin/parmağın gerçek yeri (dnd-kit'in delta'sı etkinleşme noktasından sayıyor)
+  const lastY = useRef<number | null>(null);
+  useEffect(() => {
+    const p = (e: PointerEvent) => { lastY.current = e.clientY; };
+    const t = (e: TouchEvent) => { if (e.touches[0]) lastY.current = e.touches[0].clientY; };
+    window.addEventListener('pointermove', p, { passive: true });
+    window.addEventListener('touchmove', t, { passive: true });
+    return () => { window.removeEventListener('pointermove', p); window.removeEventListener('touchmove', t); };
+  }, []);
+  const dropSpot = (ev: { activatorEvent: Event; delta: { y: number }; over: { id: string | number; rect: { top: number; height: number } } | null; active: { id: string | number } }): DropAt => {
+    const o = ev.over ? String(ev.over.id) : '';
+    if (!o.startsWith('card:') || String(ev.active.id).startsWith('ev:')) return null;
+    const id = o.slice(5);
+    if (id === String(ev.active.id)) return null;
+    const r = ev.over!.rect;
+    const y = lastY.current ?? pointY(ev.activatorEvent) + ev.delta.y;
+    return { id, after: y > r.top + r.height / 2 };
+  };
+  const placeOnCard = (id: string, spot: NonNullable<DropAt>) => {
+    const target = find(spot.id);
+    if (!target?.scheduled_date) return;
+    const day = target.scheduled_date;
+    placeAt(id, day, isWeekday(day) ? partOf(target) : null, target.id, spot.after);
+  };
+
   const toWeek = (id: string) => {
     const t = find(id);
     if (!t) return;
@@ -421,6 +547,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   };
 
   const onDragEnd = (ev: DragEndEvent) => {
+    setDropAt(null);
     setDragging(null);
     setDragEv(null);
     const id = String(ev.active.id);
@@ -431,7 +558,16 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       if (over === 'trash' && e) hideEv(e);
       return;
     }
-    if (over.startsWith('day:')) toDay(id, over.slice(4));
+    if (over.startsWith('card:')) {
+      const spot = dropSpot(ev);
+      if (spot) placeOnCard(id, spot);
+    } else if (over.startsWith('part:')) {
+      const [, day, part] = over.split(':');
+      placeAt(id, day, part as DayPart, null);
+    } else if (over.startsWith('day:')) {
+      const d = over.slice(4);
+      if (find(id)?.scheduled_date !== d) toDay(id, d);
+    }
     else if (over === 'week') toWeek(id);
     else if (over.startsWith('world:')) toWorld(id, over.slice(6));
     else if (over === 'panel:inbox') toInbox(id);
@@ -464,7 +600,12 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       task={t}
       kind={kind}
       picked={picked?.id === t.id}
-      onPick={onPick}
+      dropAt={kind === 'day' ? dropAt : null}
+      onPick={(x) => {
+        // Bir kart seçiliyken başka gün kartına dokun: seçili kart onun önüne girer (telefonda sıralama yolu)
+        if (kind === 'day' && picked && picked.id !== x.id) return placeOnCard(picked.id, { id: x.id, after: false });
+        onPick(x);
+      }}
       onEdit={onEdit}
       editing={editId === t.id}
       onOpen={onOpen}
@@ -526,8 +667,12 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
           if (id.startsWith('ev:')) return setDragEv((ev.active.data.current?.ev as WorkEvent) || null);
           setDragging(find(id) || null);
         }}
+        onDragMove={(ev) => {
+          const sp = dropSpot(ev);
+          setDropAt((p) => (p?.id === sp?.id && p?.after === sp?.after ? p : sp));
+        }}
         onDragEnd={onDragEnd}
-        onDragCancel={() => { setDragging(null); setDragEv(null); }}
+        onDragCancel={() => { setDropAt(null); setDragging(null); setDragEv(null); }}
       >
         <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
@@ -558,6 +703,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
                 onHideEv={hideEv}
                 picking={!!picked}
                 onTap={(day) => picked && toDay(picked.id, day)}
+                onTapPart={(day, part) => picked && placeAt(picked.id, day, part, null)}
                 render={(t) => card(t, 'day')}
                 wx={wx[d]}
               />
@@ -688,7 +834,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
 
       {picked && (
         <div className="pickbar" role="status">
-          <span className="ellipsis">“{picked.title}” seçildi. {wide ? 'Şimdi bir güne ya da soldaki dünyaya dokun.' : 'Şimdi bir güne dokun.'}</span>
+          <span className="ellipsis">“{picked.title}” seçildi. {wide ? 'Şimdi bir güne, bölüme, bir kartın üstüne ya da soldaki dünyaya dokun.' : 'Şimdi bir bölüme ya da önüne gireceği karta dokun.'}</span>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
         </div>
       )}
