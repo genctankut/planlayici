@@ -225,7 +225,7 @@ textarea.field { resize: vertical; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 
 .pweek-scroll { overflow-x: auto; border-radius: 16px; -webkit-overflow-scrolling: touch; }
-.pweek { display: grid; grid-template-columns: repeat(8, minmax(140px, 1fr)); gap: 8px; min-width: 1160px; }
+.pweek { display: grid; grid-template-columns: repeat(7, minmax(140px, 1fr)); gap: 8px; min-width: 1020px; }
 .pday { background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 360px; transition: background .12s, border-color .12s; }
 .pday.is-today { border-color: var(--coffee); }
 .pday.is-past { background: transparent; }
@@ -291,7 +291,7 @@ textarea.field { resize: vertical; }
 @media (max-width: 1300px) { .plower { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) {
   .plan-brief, .plower { grid-template-columns: 1fr; }
-  .pweek { grid-template-columns: repeat(8, 160px); min-width: 0; }
+  .pweek { grid-template-columns: repeat(7, 160px); min-width: 0; }
   .pworlds { flex-wrap: nowrap; overflow-x: auto; }
   .pworld { flex: none; }
 }
@@ -1035,3 +1035,15 @@ button:disabled { cursor: not-allowed; }
 .pmeet-row .pmeet-hide:hover { background: var(--sand); color: var(--clay); }
 @media (pointer: coarse) { .pmeet-row .pmeet-hide { width: 30px; height: 30px; top: 2px; right: 2px; opacity: 1; } .pmeet-row .pmeet-pick { padding-right: 34px; } }
 .ptrash:not(.is-on) { visibility: hidden; transform: translate(-50%, 200%); }
+/* "Bu hafta bir ara": günlerin üstünde yatay şerit */
+.pweekstrip { display: flex; gap: 12px; align-items: center; background: #FBF6EC; border: 1px dashed var(--line-2); border-radius: 14px; padding: 8px 12px; min-height: 52px; }
+.pweekstrip.is-over, .pweekstrip.is-pickable { border-color: var(--coffee); background: var(--ochre-bg); }
+.pweekstrip-h { display: flex; flex-direction: column; flex: none; line-height: 1.2; }
+.pweekstrip-h small { color: var(--muted); font-size: 12px; }
+.pweekstrip-list { display: flex; gap: 6px; align-items: center; overflow-x: auto; flex: 1; min-width: 0; padding: 2px 0; }
+.pweekstrip-list .pc { flex: none; max-width: 240px; }
+.pweekstrip-list .pdrop { flex: none; padding: 8px 14px; }
+@media (max-width: 760px) { .pweekstrip { flex-direction: column; align-items: stretch; } }
+/* Günler: çok iş/toplantı olunca sayfa uzamasın, sütun kendi içinde kaysın */
+.plan .pweek .pday { max-height: max(360px, calc(100dvh - 330px)); overflow-y: auto; scrollbar-width: thin; }
+.plan .pweek .pday .pdrop { position: sticky; bottom: -10px; background: var(--cream); }
