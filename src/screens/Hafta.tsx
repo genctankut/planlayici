@@ -23,23 +23,18 @@ const collide: CollisionDetection = (args) => {
 import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
 import { inInbox, useSide } from '../side';
-import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
+import { addDays, DAY_LONG, DAY_SHORT, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
 import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
 import type { Task, WorkEvent, World } from '../types';
 
-// Haftalık Planlama: 7 gün yan yana (dünyaya bırakma sol menüde), altta Inbox / Onay bekleyenler / Çekmecede unutulanlar.
+// Haftalık Planlama: 7 gün yan yana (dünyaya bırakma sol menüde), altta Inbox / Onay bekleyenler / Claude önerileri / Planlanacaklar (dünyalarda Plan'a atılanlar).
 // Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık metni düzeltir.
 
-const FORGOTTEN_DAYS = 60;
 const hm = (s: string) => new Date(s).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
 
-function ageDays(t: Task): number {
-  const last = [t.created_at, t.updated_at].filter(Boolean).sort().pop()!;
-  return daysBetween(iso(new Date(last)), today());
-}
 
 type Pick = { id: string; title: string } | null;
 
@@ -286,7 +281,7 @@ function Panel({ id, title, hint, n, action, children }: { id: string; title: st
 
 export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWorld: (w: World) => void }) {
   const { wide, slot } = useSide();
-  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, add, claudeOff, classifying, settings } = useStore();
+  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, add, claudeOff, classifying, settings } = useStore();
   const t0 = today();
   const thisWeek = mondayOf(t0);
   const home = planWeekStart();
@@ -370,7 +365,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   // Sol menüdeki Inbox sayısıyla aynı küme (side.tsx inInbox); emin olmadıkları ayrıca Onay bekleyenler'de.
   const inbox = open.filter((t) => inInbox(t) && !t.needs_review);
   const review = open.filter((t) => t.needs_review);
-  const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
+  // Dünyalarda Plan'a atılmış, henüz güne yerleşmemiş işler (Dunya.tsx 'planned' ile aynı küme)
+  const toPlan = open.filter((t) => t.w_plan && !t.scheduled_date);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
   const weekEvents = days.map((d) => eventsOn(events, d));
   const suggested = (brief?.suggestions || [])
@@ -386,7 +382,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   const toDay = (id: string, day: string) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, needs_review: false, w_inbox: false });
+    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false });
     setPicked(null);
     say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
   };
@@ -417,6 +413,13 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     say(t.area ? `${t.area} dünyasına döndü` : "Inbox'a döndü");
   };
 
+  const toPlanBox = (id: string) => {
+    const t = find(id);
+    if (!t || (t.w_plan && !t.scheduled_date)) return;
+    update(id, { bucket: 'plan', scheduled_date: null, plan_week: null, w_plan: true, needs_review: false, w_inbox: false });
+    say('Planlanacaklara eklendi');
+  };
+
   const onDragEnd = (ev: DragEndEvent) => {
     setDragging(null);
     setDragEv(null);
@@ -432,6 +435,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     else if (over === 'week') toWeek(id);
     else if (over.startsWith('world:')) toWorld(id, over.slice(6));
     else if (over === 'panel:inbox') toInbox(id);
+    else if (over === 'panel:plan') toPlanBox(id);
   };
 
   const onPick = (t: Task) => {
@@ -654,23 +658,17 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
             )}
           </Panel>
 
-          <Panel id="panel:old" title="Çekmecede unutulanlar" hint="60 günü geçti. Haftaya mı alalım, silelim mi?" n={forgotten.length}>
-            {forgotten.length === 0 && <div className="pempty">Unutulan yok</div>}
-            {forgotten.map((t) =>
+          <Panel id="panel:plan" title="Planlanacaklar" hint="Dünyalarda Plan'a attıkların. Güne sürükle (ya da dokun, sonra güne dokun)." n={toPlan.length}>
+            {toPlan.length === 0 && <div className="pempty">Plan'a atılmış iş yok</div>}
+            {toPlan.map((t) =>
               card(
                 t,
                 'card',
-                <>
+                t.area ? (
                   <div className="pmeta-row">
-                    {t.area && <span className="pchip">{t.area}</span>}
-                    <span className="pchip pchip-old">{ageDays(t)} gün</span>
+                    <span className="pchip">{t.area}</span>
                   </div>
-                  <div className="pacts">
-                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { bucket: 'plan', scheduled_date: null }); say('Haftaya alındı'); }}>Haftaya al</button>
-                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { update(t.id, { updated_at: new Date().toISOString() }); say('Çekmecede kaldı'); }}>Kalsın</button>
-                    <button type="button" className="btn btn-ghost pbtn-sm danger" onClick={() => { remove(t.id); say('Silindi'); }}>Sil</button>
-                  </div>
-                </>
+                ) : undefined
               )
             )}
           </Panel>
