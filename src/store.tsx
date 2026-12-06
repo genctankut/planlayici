@@ -23,6 +23,7 @@ export interface NewTask {
   time_of_day?: string | null;
   project_id?: string | null;
   due_date?: string | null;
+  plan_week?: string | null;
 }
 
 interface Store {
@@ -193,6 +194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       area: n.area ?? null,
       link: n.link ?? null,
       time_of_day: n.time_of_day ?? null,
+      ...(n.plan_week ? { plan_week: n.plan_week } : {}),
       ...(n.project_id ? { project_id: n.project_id, due_date: n.due_date ?? null } : {}),
       waiting_since: n.bucket === 'waiting' ? today() : null,
       sort_order: Date.now() / 1e6,
@@ -276,6 +278,17 @@ export function todayTasks(tasks: Task[]): Task[] {
       (x.done_at ? x.scheduled_date === t : x.scheduled_date <= t)
   );
 }
+
+// Gecikenler: önceki günlere planlanmış, hâlâ yapılmamış işler (en eskisi üstte)
+export function lateTasks(tasks: Task[]): Task[] {
+  const t = today();
+  return tasks
+    .filter((x) => x.bucket === 'plan' && x.scheduled_date != null && x.scheduled_date < t && !x.done_at)
+    .sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
+}
+
+// Ekranda gösterilecek başlık: Claude kısa başlık çıkardıysa o
+export const label = (x: Task) => x.claude_title || x.title;
 
 // Bir güne düşen iş etkinlikleri (yerel gün)
 export function eventsOn(events: WorkEvent[], day: string): WorkEvent[] {

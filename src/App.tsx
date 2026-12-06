@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DndContext, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { StoreProvider, useStore } from './store';
+import { lateTasks, StoreProvider, useStore } from './store';
 import { Login } from './screens/Login';
 import { Inbox, type InboxView } from './screens/Inbox';
 import { SideCtx, inInbox, isSuggested, type DragHandlers } from './side';
 import { Bugun } from './screens/Bugun';
 import { Hafta } from './screens/Hafta';
+import { Gecikenler } from './screens/Gecikenler';
 import { Cekmece } from './screens/Cekmece';
 import { Dunya } from './screens/Dunya';
 import { DesktopToday } from './screens/Desktop';
@@ -17,11 +18,12 @@ import { ClaudeKeyBox } from './components/ClaudeKey';
 import { longDate, today } from './dates';
 import type { Task, World } from './types';
 
-type Tab = 'inbox' | 'bugun' | 'hafta' | 'dunya' | 'cekmece';
+type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
 // Ana menü: Inbox · Bugün · Planla · Dünya (Çekmece, Planla'nın altında)
 const TABS: [Tab, string, string][] = [
   ['inbox', 'Inbox', 'capture'],
   ['bugun', 'Bugün', 'sun'],
+  ['gecikenler', 'Gecikenler', 'flag'],
   ['hafta', 'Planla', 'week'],
   ['dunya', 'Dünya', 'globe']
 ];
@@ -68,6 +70,7 @@ function Shell() {
   const onOpen = (t: Task) => setOpenId(t.id);
   const inbox = tasks.filter(inInbox);
   const nReview = inbox.filter(isSuggested).length;
+  const late = lateTasks(tasks).length;
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } })
@@ -91,6 +94,7 @@ function Shell() {
 
   const screen =
     tab === 'inbox' ? <Inbox onOpen={onOpen} view={iv} setView={setIv} onGoWorld={goWorld} /> :
+    tab === 'gecikenler' ? <Gecikenler onOpen={onOpen} /> :
     tab === 'hafta' ? <Hafta onOpen={onOpen} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
     tab === 'dunya' ? <Dunya key={dunyaKey} onOpen={onOpen} /> :
@@ -130,6 +134,12 @@ function Shell() {
         </div>
       )}
       <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun', false)}</NavDrop>
+      <div className={'gnav' + (tab === 'gecikenler' ? ' is-on' : '')}>
+        <button type="button" className="gnav-b" aria-current={tab === 'gecikenler' ? 'page' : undefined} onClick={() => setTab('gecikenler')}>
+          <Icon name="flag" size={18} /> <span>Gecikenler</span>
+          {late > 0 && <span className="tab-badge gnav-late">{late}</span>}
+        </button>
+      </div>
       <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week', true)}</NavDrop>
       {menuOpen.hafta && (
         <div className="gsub">
@@ -169,7 +179,7 @@ function Shell() {
                 const on = tab === t || (t === 'hafta' && tab === 'cekmece');
                 return (
                   <button key={t} type="button" className={'nav-btn' + (on ? ' is-on' : '')} aria-current={on ? 'page' : undefined} onClick={() => setTab(t)}>
-                    <span className="nav-ic"><Icon name={ic} size={22} />{t === 'inbox' && inbox.length > 0 && <small className="nav-n">{inbox.length}</small>}</span>
+                    <span className="nav-ic"><Icon name={ic} size={22} />{t === 'inbox' && inbox.length > 0 && <small className="nav-n">{inbox.length}</small>}{t === 'gecikenler' && late > 0 && <span className="tab-badge">{late}</span>}</span>
                     {l}
                   </button>
                 );

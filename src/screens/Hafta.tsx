@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -19,7 +19,8 @@ const collide: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
   return hits.length ? hits : rectIntersection(args);
 };
-import { eventsOn, useStore } from '../store';
+import { eventsOn, label, useStore } from '../store';
+import { supabase } from '../supabase';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
@@ -31,13 +32,6 @@ import type { Task, WorkEvent } from '../types';
 const FORGOTTEN_DAYS = 60;
 const hm = (s: string) => new Date(s).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
-function eventHours(evs: WorkEvent[]): number {
-  return evs.reduce((sum, e) => {
-    if (e.all_day || !e.ends_at) return sum;
-    return sum + Math.max(0, (new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime()) / 3600000);
-  }, 0);
-}
-const fmtH = (h: number) => (h === 0 ? '' : `${h.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sa`);
 
 function ageDays(t: Task): number {
   const last = [t.created_at, t.updated_at].filter(Boolean).sort().pop()!;
@@ -45,6 +39,49 @@ function ageDays(t: Task): number {
 }
 
 type Pick = { id: string; title: string } | null;
+
+// Toplantı anahtarı: takvim her gün yeniden yazıldığı için kimlik değişir, başlık + başlangıç değişmez.
+const evKey = (e: WorkEvent) => `${e.title}|${new Date(e.starts_at).toISOString()}`;
+// Davetlilerde bu kişiler varsa toplantı kırmızı.
+const VIP = ['asuman durukan', 'ayça uraloğlu', 'ayca uraloglu'];
+const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/\s+/g, ' ');
+const isVip = (e: WorkEvent) => { const a = norm(e.attendees || ''); return VIP.some((v) => a.includes(v)); };
+
+// Yeni iş kutusu: yaz, Enter. Eklenen iş burada durur; güne ya da "Bu hafta bir ara"ya sürüklenir.
+function NewBox({ tasks, onAdd, render }: { tasks: Task[]; onAdd: (title: string) => void; render: (t: Task) => React.ReactNode }) {
+  const [v, setV] = useState('');
+  return (
+    <div className="pnewbox">
+      <form className="pnewbox-add" onSubmit={(e) => { e.preventDefault(); const t = v.trim(); if (t) { onAdd(t); setV(''); } }}>
+        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="Yeni iş yaz, Enter ile ekle" aria-label="Yeni iş ekle" enterKeyHint="done" />
+        <button type="submit" className="btn btn-primary pbtn-sm" disabled={!v.trim()}><Icon name="plus" size={15} /> Ekle</button>
+      </form>
+      {tasks.length > 0 && (
+        <>
+          <span className="muted small">Güne ya da "Bu hafta bir ara"ya sürükle (ya da dokun, sonra hedefe dokun).</span>
+          <div className="pnewbox-list">{tasks.map(render)}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// "Bu hafta bir ara": gün belli olmayan haftalık işler. Günlerin yanında ayrı sütun.
+function WeekCol({ tasks, picking, onTap, render }: { tasks: Task[]; picking: boolean; onTap: () => void; render: (t: Task) => React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'week' });
+  return (
+    <div
+      ref={setNodeRef}
+      className={'pday pday-week' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
+      onClick={(e) => { if (picking && !(e.target as HTMLElement).closest('.pc')) onTap(); }}
+    >
+      <div className="pday-head"><b>Bu hafta</b><small>bir ara</small></div>
+      <div className="plbl">Gün belli değil</div>
+      {tasks.map(render)}
+      <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
+    </div>
+  );
+}
 
 // Sürüklenebilir kart (güne ya da dünyaya)
 function Card({
@@ -104,10 +141,10 @@ function Card({
             aria-label="Metni düzelt"
           />
         ) : (
-          <span className="pc-title">
+          <span className="pc-title" title={task.claude_title ? task.title : undefined}>
             {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
             {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
-            {task.title}
+            {label(task)}
           </span>
         )}
         {onOpen && !editing && (
@@ -126,6 +163,8 @@ function DayCol({
   idx,
   events,
   tasks,
+  picks,
+  onPickEv,
   picking,
   onTap,
   render
@@ -134,13 +173,17 @@ function DayCol({
   idx: number;
   events: WorkEvent[];
   tasks: Task[];
+  picks: Set<string>;
+  onPickEv: (e: WorkEvent) => void;
   picking: boolean;
   onTap: (day: string) => void;
   render: (t: Task) => React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'day:' + day });
   const t0 = today();
-  const load = eventHours(events);
+  const [openWork, setOpenWork] = useState(false);
+  const going = events.filter((e) => picks.has(evKey(e)));
+  const vip = events.filter(isVip).length;
   return (
     <div
       ref={setNodeRef}
@@ -152,11 +195,31 @@ function DayCol({
       <div className="pday-head">
         <b>{DAY_SHORT[idx]}</b>
         <small>{parse(day).getDate()} {MONTHS[parse(day).getMonth()].slice(0, 3)}</small>
-        {load > 0 && <span className={'pday-load' + (load >= 4 ? ' is-full' : '')} title="Toplantı süresi">{fmtH(load)}</span>}
       </div>
-      {events.length > 0 && <div className="plbl">Toplantılar</div>}
-      {events.map((e) => (
-        <div key={e.id} className="pmeet" title={[e.title, e.attendees].filter(Boolean).join('\n')}>
+      {events.length > 0 && (
+        <button type="button" className={'pwork' + (openWork ? ' is-open' : '')} aria-expanded={openWork} onClick={() => setOpenWork((v) => !v)}>
+          <b>İş 08–17</b>
+          <span>{events.length} toplantı{going.length > 0 && ` · ${going.length} giriyorum`}</span>
+          {vip > 0 && <span className="pwork-vip">{vip} önemli</span>}
+        </button>
+      )}
+      {openWork && (
+        <div className="pwork-list">
+          <p className="pwork-hint">Gireceklerini işaretle</p>
+          {events.map((e) => {
+            const on = picks.has(evKey(e));
+            return (
+              <button key={e.id} type="button" className={'pmeet-pick' + (on ? ' is-on' : '') + (isVip(e) ? ' is-vip' : '')} aria-pressed={on} title={[e.title, e.attendees].filter(Boolean).join('\n')} onClick={() => onPickEv(e)}>
+                <span className="pmeet-box">{on && <Icon name="check" size={12} />}</span>
+                <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
+                <span className="pmeet-t">{e.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!openWork && going.map((e) => (
+        <div key={e.id} className={'pmeet' + (isVip(e) ? ' is-vip' : '')} title={[e.title, e.attendees].filter(Boolean).join('\n')}>
           <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
           <span className="ellipsis">{e.title}</span>
         </div>
@@ -196,18 +259,16 @@ function Panel({ id, title, hint, n, action, children }: { id: string; title: st
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, worlds, update, remove, addWorld, claudeOff, classifying } = useStore();
+  const { tasks, events, worlds, update, remove, addWorld, add, claudeOff, classifying } = useStore();
   const t0 = today();
   const [start, setStart] = useState(mondayOf(t0));
   const [brief, setBrief] = useState<WeekBrief | null>(null);
-  const [run, setRun] = useState<{ text: string } | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cErr, setCErr] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    setBrief(null); setRun(null); setCErr(null);
+    setBrief(null); setCErr(null);
     loadClaude<WeekBrief>('week', start).then((b) => live && setBrief(b));
-    loadClaude<{ text: string }>('strava', start).then((b) => live && setRun(b));
     return () => { live = false; };
   }, [start]);
   const askWeek = async () => {
@@ -215,6 +276,20 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     try { setBrief(await claude<WeekBrief>('week', { week_start: start })); }
     catch (e) { setCErr(e instanceof ClaudeError ? e.message : 'Claude şu an cevap veremedi.'); }
     finally { setThinking(false); }
+  };
+  // Girilecek toplantılar
+  const [picks, setPicks] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    supabase.from('plan_event_picks').select('ev_key').then(({ data }) => data && setPicks(new Set(data.map((r) => r.ev_key as string))));
+  }, []);
+  const pickEv = async (e: WorkEvent) => {
+    const k = evKey(e);
+    const on = picks.has(k);
+    setPicks((s) => { const n = new Set(s); if (on) n.delete(k); else n.add(k); return n; });
+    const { error } = on
+      ? await supabase.from('plan_event_picks').delete().eq('ev_key', k)
+      : await supabase.from('plan_event_picks').insert({ ev_key: k });
+    if (error) say('Kaydedilemedi: ' + error.message);
   };
   const [picked, setPicked] = useState<Pick>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
@@ -250,7 +325,10 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     : `${s.getDate()} ${MONTHS[s.getMonth()]} – ${e.getDate()} ${MONTHS[e.getMonth()]}`;
 
   const open = tasks.filter((t) => !t.done_at);
-  const inbox = open.filter((t) => (t.bucket === 'inbox' && !t.needs_review) || (t.bucket === 'plan' && !t.scheduled_date && !t.area));
+  const weekly = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && t.plan_week === start);
+  // Yeni iş kutusundan eklenip henüz yerleşmemiş olanlar
+  const fresh = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.area && !t.plan_week);
+  const inbox = open.filter((t) => t.bucket === 'inbox' && !t.needs_review);
   const review = open.filter((t) => t.needs_review);
   const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
@@ -263,46 +341,25 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
       .filter((t) => t.bucket === 'plan' && t.scheduled_date === d)
       .sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
 
-  // Hafta özeti: takvim ve listelerden hesaplanır (Claude'un yorumlu özeti sonraki adımda).
-  const summary = useMemo(() => {
-    const hours = weekEvents.map(eventHours);
-    const total = weekEvents.reduce((n, x) => n + x.length, 0);
-    const busiest = hours.reduce((bi, h, i) => (h > hours[bi] ? i : bi), 0);
-    const freeEvenings = days
-      .map((d, i) => ({ d, i }))
-      .filter(({ d, i }) => d >= t0 && i < 5)
-      .filter(({ d, i }) => {
-        const lateMeet = weekEvents[i].some((ev) => !ev.all_day && new Date(ev.ends_at || ev.starts_at).getHours() >= 18);
-        const lateTask = dayTasks(d).some((t) => (t.time_of_day || '') >= '18');
-        return !lateMeet && !lateTask;
-      })
-      .map(({ i }) => DAY_LONG[i].toLocaleLowerCase('tr'));
-    return { total, busiest: hours[busiest] > 0 ? { name: DAY_LONG[busiest].toLocaleLowerCase('tr'), h: hours[busiest] } : null, freeEvenings };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, tasks, start]);
-
-  // Son 14 günde biten işler, dünyaya göre
-  const balance = useMemo(() => {
-    const since = addDays(t0, -14);
-    const counts = new Map<string, number>();
-    for (const t of tasks) {
-      if (!t.done_at || iso(new Date(t.done_at)) < since) continue;
-      const k = t.area || 'Dünyasız';
-      counts.set(k, (counts.get(k) || 0) + 1);
-    }
-    const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const max = Math.max(1, ...rows.map((r) => r[1]));
-    return { rows, max };
-  }, [tasks, t0]);
-
   const find = (id: string) => tasks.find((t) => t.id === id);
 
   const toDay = (id: string, day: string) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: day, needs_review: false });
+    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, needs_review: false });
     setPicked(null);
     say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
+  };
+  const toWeek = (id: string) => {
+    const t = find(id);
+    if (!t) return;
+    update(id, { bucket: 'plan', scheduled_date: null, time_of_day: null, plan_week: start, needs_review: false });
+    setPicked(null);
+    say('Bu haftaya eklendi, gün belli değil');
+  };
+  const addNew = async (title: string) => {
+    const t = await add({ title, bucket: 'plan', scheduled_date: null });
+    if (t) say('Eklendi, şimdi güne ya da haftaya at');
   };
   const toWorld = (id: string, w: string) => {
     const t = find(id);
@@ -316,7 +373,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     const t = find(id);
     if (!t) return;
     // Günden geri: dünyası varsa dünyaya, yoksa Inbox'a döner
-    update(id, t.area ? { scheduled_date: null } : { bucket: 'inbox', scheduled_date: null });
+    update(id, t.area ? { scheduled_date: null, plan_week: null } : { bucket: 'inbox', scheduled_date: null, plan_week: null });
     say(t.area ? `${t.area} dünyasına döndü` : "Inbox'a döndü");
   };
 
@@ -326,6 +383,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     const over = ev.over ? String(ev.over.id) : null;
     if (!over) return;
     if (over.startsWith('day:')) toDay(id, over.slice(4));
+    else if (over === 'week') toWeek(id);
     else if (over.startsWith('world:')) toWorld(id, over.slice(6));
     else if (over === 'panel:inbox') toInbox(id);
   };
@@ -408,31 +466,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         </div>
       </header>
 
-      <div className="plan-brief">
-        <div className="pbox">
-          <h2 className="pbox-h">{brief ? <><Icon name="spark" size={13} /> Claude'un hafta özeti <small className="pbox-ago">{ago(brief.generated_at)}</small></> : 'Hafta özeti'}</h2>
-          <ul className="pbox-list">
-            {brief?.summary.map((l) => <li key={l}>{l}</li>)}
-            {run?.text && <li>Koşu: {run.text}</li>}
-            {cErr && <li className="error">{cErr}</li>}
-            <li>{summary.total > 0 ? <><b>{summary.total}</b> iş toplantısı var.{summary.busiest && <> En yoğun gün <b>{summary.busiest.name}</b> ({fmtH(summary.busiest.h)}).</>}</> : 'Bu hafta takvimde iş toplantısı görünmüyor.'}</li>
-            {summary.freeEvenings.length > 0 && <li>Boş akşamlar: <b>{summary.freeEvenings.join(', ')}</b>.</li>}
-            <li>Inbox'ta <b>{inbox.length}</b> iş bekliyor{review.length > 0 && <>, <b>{review.length}</b> tanesi onayını bekliyor</>}.</li>
-            {forgotten.length > 0 && <li>Çekmecede <b>{forgotten.length}</b> iş 60 günü geçti.</li>}
-          </ul>
-        </div>
-        <div className="pbox">
-          <h2 className="pbox-h">Son 2 hafta, biten işler</h2>
-          {balance.rows.length === 0 && <p className="muted small">Henüz biten iş yok.</p>}
-          {balance.rows.map(([name, n]) => (
-            <div key={name} className="pbar">
-              <span className="ellipsis">{name}</span>
-              <span className="pbar-tr"><i style={{ width: `${(n / balance.max) * 100}%` }} /></span>
-              <span className="pbar-v">{n}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      {cErr && <p className="error">{cErr}</p>}
 
       <DndContext
         sensors={sensors}
@@ -494,6 +528,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </div>
         )}
 
+        <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
+        <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span></div>
         <div className="pweek-scroll" ref={weekRef}>
           <div className="pweek">
             {days.map((d, i) => (
@@ -503,11 +539,14 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 idx={i}
                 events={weekEvents[i]}
                 tasks={dayTasks(d)}
+                picks={picks}
+                onPickEv={pickEv}
                 picking={!!picked}
                 onTap={(day) => picked && toDay(picked.id, day)}
                 render={(t) => card(t, 'day')}
               />
             ))}
+            <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'day')} />
           </div>
         </div>
 

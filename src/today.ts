@@ -1,7 +1,7 @@
 // Bugün ekranlarının (masaüstü + telefon) ortak hesapları.
 import type { Task, WorkEvent } from './types';
 import { addDays, DAY_LONG, iso, parse, today, weekdayIndex } from './dates';
-import { eventsOn, todayTasks } from './store';
+import { eventsOn, label, todayTasks } from './store';
 
 export const WORK = 'İş';
 export const isWork = (t: Task) => t.area === WORK;
@@ -70,7 +70,7 @@ export function nextDays(tasks: Task[], events: WorkEvent[], count = 3): { day: 
       ...eventsOn(events, day).map((e) => ({ key: e.id, time: e.all_day ? '' : hm(e.starts_at), title: e.title, work: true, meet: true })),
       ...tasks
         .filter((x) => x.bucket === 'plan' && x.scheduled_date === day && !x.done_at)
-        .map((x) => ({ key: x.id, time: x.time_of_day ? x.time_of_day.slice(0, 5) : '', title: x.title, work: isWork(x), meet: false }))
+        .map((x) => ({ key: x.id, time: x.time_of_day ? x.time_of_day.slice(0, 5) : '', title: label(x), work: isWork(x), meet: false }))
     ].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
     return { day, items };
   });

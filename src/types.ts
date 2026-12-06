@@ -25,6 +25,7 @@ export interface Task {
   claude_at?: string | null;
   claude_note?: string | null;
   w_inbox?: boolean;
+  plan_week?: string | null; // "bu hafta bir ara": haftanın pazartesisi, gün belli değil
   w_plan?: boolean; // Dünya'da Plan'a atıldı, güne yerleşmeyi bekliyor
 }
 
