@@ -1024,3 +1024,14 @@ button:disabled { cursor: not-allowed; }
 .phidden-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .phidden-row .pc-time { color: var(--slate); flex: none; min-width: 92px; }
 .phidden-row .ellipsis { flex: 1; min-width: 0; }
+/* Toplantı seçimi: saat üst satırda, başlık altında tam genişlik (dar sütunda harf harf kırılmasın) */
+.pmeet-pick { flex-wrap: wrap; align-items: center; row-gap: 2px; }
+.pmeet-pick .pmeet-t { flex: 1 0 100%; overflow-wrap: break-word; word-break: normal; hyphens: auto; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (pointer: coarse) { .pmeet-pick { align-items: center; } }
+/* Sil düğmesi kutunun içinde, sağ üstte saat satırında (yan sütun kaplamasın) */
+.pmeet-row { position: relative; display: block; }
+.pmeet-row .pmeet-pick { width: 100%; padding-right: 30px; }
+.pmeet-row .pmeet-hide { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; background: transparent; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.pmeet-row .pmeet-hide:hover { background: var(--sand); color: var(--clay); }
+@media (pointer: coarse) { .pmeet-row .pmeet-hide { width: 30px; height: 30px; top: 2px; right: 2px; opacity: 1; } .pmeet-row .pmeet-pick { padding-right: 34px; } }
+.ptrash:not(.is-on) { visibility: hidden; transform: translate(-50%, 200%); }
