@@ -19,7 +19,7 @@ const collide: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
   return hits.length ? hits : rectIntersection(args);
 };
-import { eventsOn, label, useStore } from '../store';
+import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, shortTime, today } from '../dates';
 import { Icon } from '../components/Icon';
@@ -40,12 +40,45 @@ function ageDays(t: Task): number {
 
 type Pick = { id: string; title: string } | null;
 
-// Toplantı anahtarı: takvim her gün yeniden yazıldığı için kimlik değişir, başlık + başlangıç değişmez.
-const evKey = (e: WorkEvent) => `${e.title}|${new Date(e.starts_at).toISOString()}`;
 // Davetlilerde bu kişiler varsa toplantı kırmızı.
 const VIP = ['asuman durukan', 'ayça uraloğlu', 'ayca uraloglu'];
 const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/\s+/g, ' ');
 const isVip = (e: WorkEvent) => { const a = norm(e.attendees || ''); return VIP.some((v) => a.includes(v)); };
+
+// Toplantı satırı: işaretlemek için dokun. Masaüstünde sürükleyip çöpe bırak; telefonda uzun bas ve sürükle ya da çöp düğmesi.
+function MeetPick({ e, on, onPick, onHide }: { e: WorkEvent; on: boolean; onPick: (e: WorkEvent) => void; onHide: (e: WorkEvent) => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'ev:' + evKey(e), data: { ev: e } });
+  return (
+    <div ref={setNodeRef} className={'pmeet-row' + (isDragging ? ' is-dragging' : '')}>
+      <button {...listeners} {...attributes} type="button" className={'pmeet-pick' + (on ? ' is-on' : '') + (isVip(e) ? ' is-vip' : '')} aria-pressed={on} title={[e.title, e.attendees].filter(Boolean).join('\n')} onClick={() => onPick(e)}>
+        <span className="pmeet-box">{on && <Icon name="check" size={12} />}</span>
+        <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
+        <span className="pmeet-t">{e.title}</span>
+      </button>
+      <button type="button" className="pmeet-hide" aria-label="Katılmayacağım, gizle" title="Katılmayacağım, gizle" onClick={() => onHide(e)}><Icon name="trash" size={13} /></button>
+    </div>
+  );
+}
+
+function MeetChip({ e }: { e: WorkEvent }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'ev:' + evKey(e), data: { ev: e } });
+  return (
+    <div ref={setNodeRef} {...listeners} {...attributes} className={'pmeet' + (isVip(e) ? ' is-vip' : '') + (isDragging ? ' is-dragging' : '')} title={[e.title, e.attendees].filter(Boolean).join('\n')}>
+      <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
+      <span className="ellipsis">{e.title}</span>
+    </div>
+  );
+}
+
+// Çöp: toplantı sürüklenirken ekranın altında belirir. Bırakılan toplantı bir daha görünmez (Gizlenenler'den geri alınır).
+function Trash({ show }: { show: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'trash' });
+  return (
+    <div ref={setNodeRef} className={'ptrash' + (show ? ' is-on' : '') + (isOver ? ' is-over' : '')} aria-hidden={!show}>
+      <Icon name="trash" size={18} /> Katılmayacağım, buraya bırak
+    </div>
+  );
+}
 
 // Yeni iş kutusu: yaz, Enter. Eklenen iş burada durur; güne ya da "Bu hafta bir ara"ya sürüklenir.
 function NewBox({ tasks, onAdd, render }: { tasks: Task[]; onAdd: (title: string) => void; render: (t: Task) => React.ReactNode }) {
@@ -165,6 +198,7 @@ function DayCol({
   tasks,
   picks,
   onPickEv,
+  onHideEv,
   picking,
   onTap,
   render
@@ -175,6 +209,7 @@ function DayCol({
   tasks: Task[];
   picks: Set<string>;
   onPickEv: (e: WorkEvent) => void;
+  onHideEv: (e: WorkEvent) => void;
   picking: boolean;
   onTap: (day: string) => void;
   render: (t: Task) => React.ReactNode;
@@ -205,25 +240,11 @@ function DayCol({
       )}
       {openWork && (
         <div className="pwork-list">
-          <p className="pwork-hint">Gireceklerini işaretle</p>
-          {events.map((e) => {
-            const on = picks.has(evKey(e));
-            return (
-              <button key={e.id} type="button" className={'pmeet-pick' + (on ? ' is-on' : '') + (isVip(e) ? ' is-vip' : '')} aria-pressed={on} title={[e.title, e.attendees].filter(Boolean).join('\n')} onClick={() => onPickEv(e)}>
-                <span className="pmeet-box">{on && <Icon name="check" size={12} />}</span>
-                <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
-                <span className="pmeet-t">{e.title}</span>
-              </button>
-            );
-          })}
+          <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
+          {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
         </div>
       )}
-      {!openWork && going.map((e) => (
-        <div key={e.id} className={'pmeet' + (isVip(e) ? ' is-vip' : '')} title={[e.title, e.attendees].filter(Boolean).join('\n')}>
-          <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
-          <span className="ellipsis">{e.title}</span>
-        </div>
-      ))}
+      {!openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
       <div className="plbl">Yapılacaklar</div>
       {tasks.map(render)}
       <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
@@ -259,7 +280,7 @@ function Panel({ id, title, hint, n, action, children }: { id: string; title: st
 }
 
 export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, worlds, update, remove, addWorld, add, claudeOff, classifying } = useStore();
+  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, addWorld, add, claudeOff, classifying } = useStore();
   const t0 = today();
   const [start, setStart] = useState(mondayOf(t0));
   const [brief, setBrief] = useState<WeekBrief | null>(null);
@@ -290,6 +311,12 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
       ? await supabase.from('plan_event_picks').delete().eq('ev_key', k)
       : await supabase.from('plan_event_picks').insert({ ev_key: k });
     if (error) say('Kaydedilemedi: ' + error.message);
+  };
+  const [dragEv, setDragEv] = useState<WorkEvent | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const hideEv = (e: WorkEvent) => {
+    hideEvent(e);
+    say(`Gizlendi: ${e.title}`);
   };
   const [picked, setPicked] = useState<Pick>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
@@ -379,9 +406,15 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
 
   const onDragEnd = (ev: DragEndEvent) => {
     setDragging(null);
+    setDragEv(null);
     const id = String(ev.active.id);
     const over = ev.over ? String(ev.over.id) : null;
     if (!over) return;
+    if (id.startsWith('ev:')) {
+      const e = ev.active.data.current?.ev as WorkEvent | undefined;
+      if (over === 'trash' && e) hideEv(e);
+      return;
+    }
     if (over.startsWith('day:')) toDay(id, over.slice(4));
     else if (over === 'week') toWeek(id);
     else if (over.startsWith('world:')) toWorld(id, over.slice(6));
@@ -473,10 +506,12 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         collisionDetection={collide}
         onDragStart={(ev) => {
           setPicked(null);
-          setDragging(find(String(ev.active.id)) || null);
+          const id = String(ev.active.id);
+          if (id.startsWith('ev:')) return setDragEv((ev.active.data.current?.ev as WorkEvent) || null);
+          setDragging(find(id) || null);
         }}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setDragging(null)}
+        onDragCancel={() => { setDragging(null); setDragEv(null); }}
       >
         <div className={'pworlds' + (dragging || picked ? ' is-hot' : '')} aria-label="Dünyalar">
           <span className="pworlds-l">Dünyaya at</span>
@@ -529,7 +564,19 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         )}
 
         <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
-        <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span></div>
+        <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span>{hiddenEvents.length > 0 && <button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button>}</div>
+        {showHidden && hiddenEvents.length > 0 && (
+          <div className="phidden">
+            <div className="phidden-h"><b>Gizlenen toplantılar</b><button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setShowHidden(false)}>Kapat</button></div>
+            {hiddenEvents.map((h) => (
+              <div key={h.ev_key} className="phidden-row">
+                <span className="pc-time">{h.starts_at ? `${new Date(h.starts_at).getDate()} ${MONTHS[new Date(h.starts_at).getMonth()].slice(0, 3)} ${hm(h.starts_at)}` : ''}</span>
+                <span className="ellipsis">{h.title}</span>
+                <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => { unhideEvent(h.ev_key); say('Geri geldi'); }}>Geri al</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="pweek-scroll" ref={weekRef}>
           <div className="pweek">
             {days.map((d, i) => (
@@ -541,6 +588,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 tasks={dayTasks(d)}
                 picks={picks}
                 onPickEv={pickEv}
+                onHideEv={hideEv}
                 picking={!!picked}
                 onTap={(day) => picked && toDay(picked.id, day)}
                 render={(t) => card(t, 'day')}
@@ -660,7 +708,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </Panel>
         </div>
 
-        <DragOverlay>{dragging ? <div className="pc pc-lifted"><span className="pc-title">{dragging.title}</span></div> : null}</DragOverlay>
+        <Trash show={!!dragEv} />
+        <DragOverlay>{dragging ? <div className="pc pc-lifted"><span className="pc-title">{dragging.title}</span></div> : dragEv ? <div className={'pmeet pc-lifted' + (isVip(dragEv) ? ' is-vip' : '')}><span className="pc-time">{dragEv.all_day ? 'Gün' : hm(dragEv.starts_at)}</span><span className="ellipsis">{dragEv.title}</span></div> : null}</DragOverlay>
       </DndContext>
 
       {picked && (

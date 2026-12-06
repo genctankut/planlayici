@@ -1002,3 +1002,23 @@ button:disabled { cursor: not-allowed; }
 .wb-tog { flex: none; width: 26px; min-height: 34px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 8px; color: var(--muted); }
 .wb-tog:hover { background: var(--sand); color: var(--text); }
 .wsub .whome .wsec-b { font-weight: 600; }
+
+/* Toplantı çöpü (6 Ara): katılmayacağın toplantıyı sürükle-bırak ya da çöp düğmesi ile gizle */
+.pmeet-row { display: flex; gap: 3px; align-items: stretch; }
+.pmeet-row .pmeet-pick { flex: 1; min-width: 0; touch-action: manipulation; }
+.pmeet-row.is-dragging, .pmeet.is-dragging { opacity: .35; }
+.pmeet { cursor: grab; touch-action: manipulation; }
+.pmeet-hide { flex: none; width: 26px; border: 1px solid var(--line); background: #fff; border-radius: 7px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.pmeet-hide:hover { color: #B3261E; border-color: #B3261E; }
+@media (hover: hover) and (pointer: fine) { .pmeet-hide { opacity: 0; } .pmeet-row:hover .pmeet-hide, .pmeet-hide:focus-visible { opacity: 1; } }
+@media (pointer: coarse) { .pmeet-hide { width: 40px; } }
+.ptrash { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%); z-index: 60; display: flex; gap: 8px; align-items: center; padding: 16px 28px; border-radius: 16px; background: #fff; border: 2px dashed #B3261E; color: #8C1D18; font-weight: 600; box-shadow: 0 8px 28px rgba(60, 40, 20, .18); transition: transform .18s ease, background .12s; pointer-events: none; }
+.ptrash.is-on { transform: translate(-50%, 0); pointer-events: auto; }
+.ptrash.is-over { background: #FCE8E6; border-style: solid; }
+@media (prefers-reduced-motion: reduce) { .ptrash { transition: none; } }
+.phidden-btn { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
+.phidden { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.phidden-h { display: flex; justify-content: space-between; align-items: center; }
+.phidden-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.phidden-row .pc-time { color: var(--slate); flex: none; min-width: 92px; }
+.phidden-row .ellipsis { flex: 1; min-width: 0; }

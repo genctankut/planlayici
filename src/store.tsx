@@ -30,6 +30,10 @@ interface Store {
   tasks: Task[];
   recurrences: Recurrence[];
   events: WorkEvent[];
+  /** Çöpe atılan (gizlenen) toplantılar; events bunları içermez */
+  hiddenEvents: HiddenEvent[];
+  hideEvent: (e: WorkEvent) => Promise<void>;
+  unhideEvent: (key: string) => Promise<void>;
   worlds: World[];
   addWorld: (name: string) => Promise<void>;
   settings: Settings;
@@ -52,6 +56,10 @@ interface Store {
   claudeOn: () => void;
 }
 
+export interface HiddenEvent { ev_key: string; title: string | null; starts_at: string | null }
+// Toplantı anahtarı: takvim her gün yeniden yazıldığı için kimlik değişir, başlık + başlangıç değişmez.
+export const evKey = (e: WorkEvent) => `${e.title}|${new Date(e.starts_at).toISOString()}`;
+
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => {
   const s = useContext(Ctx);
@@ -64,7 +72,24 @@ const HORIZON = 13; // tekrarlayanlar 2 hafta ileriye üretilir
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [recurrences, setRecurrences] = useState<Recurrence[]>([]);
-  const [events, setEvents] = useState<WorkEvent[]>([]);
+  const [allEvents, setEvents] = useState<WorkEvent[]>([]);
+  const [hiddenEvents, setHidden] = useState<HiddenEvent[]>([]);
+  const events = useMemo(() => {
+    if (!hiddenEvents.length) return allEvents;
+    const h = new Set(hiddenEvents.map((x) => x.ev_key));
+    return allEvents.filter((e) => !h.has(evKey(e)));
+  }, [allEvents, hiddenEvents]);
+  const hideEvent = useCallback(async (e: WorkEvent) => {
+    const row = { ev_key: evKey(e), title: e.title, starts_at: e.starts_at };
+    setHidden((l) => (l.some((x) => x.ev_key === row.ev_key) ? l : [row, ...l]));
+    const { error: er } = await supabase.from('plan_event_hides').upsert(row, { onConflict: 'user_id,ev_key' });
+    if (er) setError(er.message);
+  }, []);
+  const unhideEvent = useCallback(async (key: string) => {
+    setHidden((l) => l.filter((x) => x.ev_key !== key));
+    const { error: er } = await supabase.from('plan_event_hides').delete().eq('ev_key', key);
+    if (er) setError(er.message);
+  }, []);
   const [worlds, setWorlds] = useState<World[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
@@ -120,7 +145,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     setError(null);
     const since = addDays(today(), -14);
-    const [rec, set, ev, wl] = await Promise.all([
+    const [rec, set, ev, wl, hd] = await Promise.all([
       supabase.from('plan_recurrences').select('*').order('created_at'),
       supabase.from('plan_settings').select('*').maybeSingle(),
       supabase
@@ -128,9 +153,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .select('id,title,starts_at,ends_at,all_day,attendees')
         .gte('starts_at', parse(addDays(today(), -14)).toISOString())
         .order('starts_at'),
-      supabase.from('plan_worlds').select('id,name,sort_order,archived').order('sort_order')
+      supabase.from('plan_worlds').select('id,name,sort_order,archived').order('sort_order'),
+      supabase.from('plan_event_hides').select('ev_key,title,starts_at').order('created_at', { ascending: false })
     ]);
     setEvents((ev.data || []) as WorkEvent[]);
+    setHidden((hd.data || []) as HiddenEvent[]);
     let ws = (wl.data || []) as World[];
     if (!wl.error && ws.length === 0) {
       const seeded = await supabase
@@ -260,8 +287,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn }),
-    [tasks, recurrences, events, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn]
+    () => ({ tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn }),
+    [tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

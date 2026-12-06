@@ -34,7 +34,7 @@ interface TreeData {
 const pageIcon = (k: string) => (k === 'link' ? 'link' : k === 'checklist' ? 'check' : k === 'table' ? 'table' : 'doc');
 const ageText = (t: Task) => {
   const d = daysBetween(iso(new Date(t.created_at)), today());
-  return d <= 0 ? 'bugün' : d === 1 ? 'dün' : `${d} gün`;
+  return d <= 0 ? 'bugün eklendi' : d === 1 ? 'dün eklendi' : `${d} gün önce eklendi`;
 };
 const fromText = (t: Task) => (t.source === 'shortcut' ? 'Kestirme' : t.source === 'notion' ? 'Notion' : t.source === 'claude' ? 'Claude' : '');
 
@@ -171,7 +171,7 @@ function Row({ t, wide, onOpen, onApprove, onMove }: { t: Task; wide: boolean; o
       {wide && <span className="igrip" aria-hidden="true"><Icon name="grip" size={16} /></span>}
       <button type="button" className="checkbox" aria-pressed={false} aria-label="Tamamlandı" onClick={() => toggleDone(t)} />
       <button type="button" className="irow-body" onClick={() => onOpen(t)}>
-        {sug && <span className="ichip ichip-top" title={t.claude_note || undefined}><Icon name="spark" size={11} /> Claude: {t.area}{t.scheduled_date ? ' · ' + t.scheduled_date.slice(8, 10) + '.' + t.scheduled_date.slice(5, 7) : ''}</span>}
+        {sug && <span className="ichip ichip-top" title={t.claude_note || undefined}><Icon name="spark" size={11} /> Claude önerisi: {t.area}{t.scheduled_date ? ' · ' + t.scheduled_date.slice(8, 10) + '.' + t.scheduled_date.slice(5, 7) : ''}</span>}
         <span className="irow-t">{t.claude_title && url ? t.claude_title : t.title}</span>
         <span className="irow-m">
           <span>{[fromText(t), ageText(t)].filter(Boolean).join(' · ')}</span>
