@@ -1077,3 +1077,9 @@ button:disabled { cursor: not-allowed; }
 .pc.is-drop-before { box-shadow: 0 -3px 0 var(--clay); }
 .pc.is-drop-after { box-shadow: 0 3px 0 var(--clay); }
 @media (prefers-reduced-motion: reduce) { .ppart { transition: none; } }
+
+/* Rutin saati: satırda yerinde düzenlenir */
+.rtime { position: relative; display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.rtime-in { font: inherit; font-size: 13px; color: var(--text); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; min-height: 32px; width: 92px; }
+.rtime-x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
+.wroutine-time { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }

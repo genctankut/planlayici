@@ -4,6 +4,7 @@ import { WaitChip } from '../components/TaskRow';
 import { Icon } from '../components/Icon';
 import { describe } from '../recurrence';
 import { RepeatPick } from '../components/RepeatPick';
+import { RoutineTime } from '../components/RoutineTime';
 import { DAY_SHORT } from '../dates';
 import type { Task } from '../types';
 
@@ -57,8 +58,9 @@ export function Cekmece({ onOpen }: { onOpen: (t: Task) => void }) {
           <div key={r.id} className="mini-row">
             <span className="recent-text">
               <span className="ellipsis">{r.title}</span>
-              <span className="muted small">{describe(r.rrule)}{r.time_of_day ? ' · ' + r.time_of_day.slice(0, 5) : ''}</span>
+              <span className="muted small">{describe(r.rrule)}</span>
             </span>
+            <RoutineTime r={r} />
             <button type="button" className="icon-btn" aria-label={`${r.title} tekrarını sil`} onClick={() => removeRecurrence(r.id)}><Icon name="trash" size={16} /></button>
           </div>
         ))}

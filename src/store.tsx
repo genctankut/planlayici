@@ -46,6 +46,7 @@ interface Store {
   remove: (id: string) => Promise<void>;
   addRecurrence: (r: { title: string; rrule: string; area: string | null; time_of_day: string | null }) => Promise<void>;
   removeRecurrence: (id: string) => Promise<void>;
+  setRecurrenceTime: (id: string, time_of_day: string | null) => Promise<void>;
   reload: () => Promise<void>;
   /** Claude kapalıysa (anahtar yok / tavan doldu) nedeni; açıksa null */
   claudeOff: string | null;
@@ -272,6 +273,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [reload]
   );
 
+  // Rutinin saatini değiştir: kural + gelecekteki yapılmamış kopyalar birlikte güncellenir (takvim aktarımı da yeni saati alır).
+  const setRecurrenceTime = useCallback(
+    async (id: string, time_of_day: string | null) => {
+      const { error } = await supabase.from('plan_recurrences').update({ time_of_day }).eq('id', id);
+      if (error) return setError(error.message);
+      await supabase.from('plan_tasks').update({ time_of_day, day_part: null, day_order: null }).eq('recurrence_id', id).is('done_at', null).gte('scheduled_date', today());
+      await reload();
+    },
+    [reload]
+  );
+
   const removeRecurrence = useCallback(
     async (id: string) => {
       // Gelecekteki, yapılmamış kopyaları da sil
@@ -296,8 +308,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn }),
-    [tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn]
+    () => ({ tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, setRecurrenceTime, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn }),
+    [tasks, recurrences, events, hiddenEvents, hideEvent, unhideEvent, worlds, addWorld, settings, loading, error, add, update, toggleDone, remove, addRecurrence, setRecurrenceTime, removeRecurrence, reload, claudeOff, classifying, classify, needsKey, claudeOn]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
