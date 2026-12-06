@@ -575,11 +575,12 @@ select.field { appearance: auto; }
 /* Haftalık: telefondan gelen takvim etkinlikleri ile bizim eklediğimiz işler net ayrılsın */
 .pmeet { background: var(--slate); color: #fff; border-left-color: #36505C; }
 .pmeet .pc-time { color: #DCE6EF; }
-.pday .pc { border-left: 3px solid #C8913E; }
-.plegend { display: flex; gap: 14px; align-items: center; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-.plegend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-.plegend .is-cal { background: var(--slate); }
-.plegend .is-ours { background: #FFFDF8; border: 1px solid var(--line); border-left: 3px solid #C8913E; }
+.pday .pc { border-left: 3px solid var(--wc, #C8913E); }
+/* İş dışı dünyalar: kendi renginde sol çizgi, çok hafif zemin, küçük dünya adı */
+.pday .pc.is-world { border-left-width: 4px; background: color-mix(in srgb, var(--wc) 9%, var(--paper)); }
+.pc-wd { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.pc-wd::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--wc); }
+.phidden-bar { display: flex; }
 
 /* ===== Cila (UI/UX Pro Max kontrol listesi, 5 Ara) =====
    Renk paleti aynı; yalnızca okunurluk, dokunma alanı, odak ve geri bildirim. */
@@ -916,7 +917,6 @@ button:disabled { cursor: not-allowed; }
 .pmeet-pick.is-vip.is-on .pmeet-box { background: #B3261E; border-color: #B3261E; }
 .pmeet.is-vip { background: #B3261E; border-left-color: #7A1A14; }
 .pmeet.is-vip .pc-time { color: #FFDAD6; }
-.plegend .is-vip { background: #B3261E; }
 @media (pointer: coarse) { .pmeet-pick { min-height: 40px; align-items: center; } }
 .pnewbox { background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .pnewbox-add { display: flex; gap: 8px; }

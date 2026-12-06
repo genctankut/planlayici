@@ -32,6 +32,29 @@ import type { DayPart, Task, WorkEvent, World } from '../types';
 
 // Hafta içi gün 3 bölüm: Sabah 06–08, İş 08–17, 17 sonrası.
 // Saati olan iş saatine göre; saatsiz iş sürüklendiği bölümde; hiç bilgi yoksa İş dünyası İş'e, diğerleri 17 sonrası'na.
+// Gün kartlarında her dünyanın sakin bir rengi var (sol çizgi + hafif zemin). İş kendi rengini korur.
+const WORLD_COLORS: Record<string, string> = {
+  'İş': '#C8913E',
+  Ev: '#5F8A68',
+  Aile: '#B0607A',
+  'Bold Union': '#5D6FA6',
+  Seyahat: '#3D8A8C',
+  Spor: '#7C9A3C',
+  Araba: '#86705C',
+  'Alışveriş': '#B5563A',
+  Uygulamalar: '#8A6BA8',
+  Stil: '#A2705A',
+  Instagram: '#B0527F'
+};
+const SPARE = ['#5F8A68', '#B0607A', '#5D6FA6', '#3D8A8C', '#8A6BA8', '#7C9A3C'];
+const worldColor = (area: string | null | undefined) => {
+  if (!area) return null;
+  if (WORLD_COLORS[area]) return WORLD_COLORS[area];
+  let h = 0;
+  for (const ch of area) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPARE[h % SPARE.length];
+};
+
 const PARTS: { id: DayPart; name: string; range: string }[] = [
   { id: 'morning', name: 'Sabah', range: '06–08' },
   { id: 'work', name: 'İş', range: '08–17' },
@@ -166,10 +189,13 @@ function Card({
     (picked ? ' is-picked' : '') +
     (isDragging ? ' is-ghost' : '') +
     (dropAt?.id === task.id ? (dropAt.after ? ' is-drop-after' : ' is-drop-before') : '');
+  const wc = kind === 'day' ? worldColor(task.area) : null;
+  const other = !!wc && task.area !== 'İş';
   return (
     <div
       ref={(n) => { setNodeRef(n); drop.setNodeRef(n); }}
-      className={cls}
+      className={cls + (other ? ' is-world' : '')}
+      style={wc ? ({ '--wc': wc } as React.CSSProperties) : undefined}
       {...listeners}
       {...attributes}
       onClick={(e) => {
@@ -199,6 +225,7 @@ function Card({
             {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
             {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
             {label(task)}
+            {other && <span className="pc-wd">{task.area}</span>}
           </span>
         )}
         {onOpen && !editing && (
@@ -676,7 +703,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       >
         <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
-        <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span>{hiddenEvents.length > 0 && <button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button>}</div>
+        {hiddenEvents.length > 0 && <div className="phidden-bar"><button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button></div>}
         {showHidden && hiddenEvents.length > 0 && (
           <div className="phidden">
             <div className="phidden-h"><b>Gizlenen toplantılar</b><button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setShowHidden(false)}>Kapat</button></div>
