@@ -365,7 +365,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     const t = find(id);
     if (!t) return;
     const keepSomeday = t.bucket === 'someday';
-    update(id, { area: w, bucket: keepSomeday ? 'someday' : 'plan', scheduled_date: null, needs_review: false });
+    update(id, { area: w, bucket: keepSomeday ? 'someday' : 'plan', scheduled_date: null, needs_review: false, w_inbox: false });
     setPicked(null);
     say(`“${t.title}” → ${w}`);
   };
@@ -436,7 +436,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           type="button"
           className="pchip-btn"
           onClick={() => {
-            update(t.id, { area: w.name, needs_review: false, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket });
+            update(t.id, { area: w.name, needs_review: false, w_inbox: false, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket });
             setChangeId(null);
             say(`${w.name} dünyasına taşındı`);
           }}
@@ -591,7 +591,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                     worldChips(t)
                   ) : (
                     <div className="pacts">
-                      <button type="button" className="btn btn-ghost pbtn-sm" disabled={!t.area} onClick={() => { update(t.id, { needs_review: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
+                      <button type="button" className="btn btn-ghost pbtn-sm" disabled={!t.area} onClick={() => { update(t.id, { needs_review: false, w_inbox: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
                         <Icon name="check" size={14} /> Doğru
                       </button>
                       <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>

@@ -124,7 +124,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         <div className="label">Dünya</div>
         <div className="chips">
           {worlds.map(({ name: a }) => (
-            <button key={a} type="button" className={'pill pill-sm' + (task.area === a ? ' is-on' : '')} onClick={() => update(task.id, { area: task.area === a ? null : a })}>
+            <button key={a} type="button" className={'pill pill-sm' + (task.area === a ? ' is-on' : '')} onClick={() => update(task.id, task.area === a ? { area: null } : { area: a, w_inbox: false, needs_review: false, ...(task.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) })}>
               {a}
             </button>
           ))}
