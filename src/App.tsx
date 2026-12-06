@@ -93,7 +93,7 @@ function Shell() {
   const screen =
     tab === 'inbox' ? <Inbox onOpen={onOpen} onGoWorld={goWorld} /> :
     tab === 'gecikenler' ? <Gecikenler onOpen={onOpen} /> :
-    tab === 'hafta' ? <Hafta onOpen={onOpen} /> :
+    tab === 'hafta' ? <Hafta onOpen={onOpen} onGoWorld={goWorld} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
     tab === 'dunya' ? <Dunya key={dunyaKey} onOpen={onOpen} /> :
     wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onDrawer={() => setTab('cekmece')} />;
@@ -141,7 +141,7 @@ function Shell() {
       )}
       {head('dunya', 'Dünya', 'globe', true)}
       {menuOpen.dunya && (
-        tab === 'dunya' || tab === 'inbox'
+        tab === 'dunya' || tab === 'inbox' || tab === 'hafta'
           ? <div className="gsub gslot" ref={setSlot} />
           : <div className="gsub">{worlds.map((w) => <span key={w.id}>{sub(w.name, false, () => goWorld(w))}</span>)}</div>
       )}
@@ -153,7 +153,7 @@ function Shell() {
   );
 
   return (
-    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox') ? slot : null, drag }}>
+    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox' || tab === 'hafta') ? slot : null, drag }}>
       <DndContext sensors={sensors}
         onDragStart={(e) => drag.current.start?.(e)}
         onDragCancel={() => drag.current.cancel?.()}

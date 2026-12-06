@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   DragOverlay,
@@ -21,14 +22,14 @@ const collide: CollisionDetection = (args) => {
 };
 import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
-import { inInbox } from '../side';
+import { inInbox, useSide } from '../side';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
 import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
-import type { Task, WorkEvent } from '../types';
+import type { Task, WorkEvent, World } from '../types';
 
-// Haftalık Planlama: 7 gün yan yana, üstte "Dünyaya at" şeridi, altta Inbox / Onay bekleyenler / Çekmecede unutulanlar.
+// Haftalık Planlama: 7 gün yan yana (dünyaya bırakma sol menüde), altta Inbox / Onay bekleyenler / Çekmecede unutulanlar.
 // Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık metni düzeltir.
 
 const FORGOTTEN_DAYS = 60;
@@ -262,18 +263,12 @@ function DayCol({
   );
 }
 
-function WorldBtn({ name, count, open, picking, onClick }: { name: string; count: number; open: boolean; picking: boolean; onClick: () => void }) {
+// Sol menüde Dünya altındaki dünyalar: Planla'dan kartı buraya bırak (ya da seçip dokun)
+function SideWorld({ name, count, picking, onClick }: { name: string; count: number; picking: boolean; onClick: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'world:' + name });
   return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      className={'pworld' + (isOver ? ' is-over' : '') + (open ? ' is-open' : '') + (picking ? ' is-pickable' : '')}
-      aria-expanded={open}
-      onClick={onClick}
-    >
-      {name}
-      {count > 0 && <span className="pworld-n">{count}</span>}
+    <button ref={setNodeRef} type="button" className={'gsub-b pside-w' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')} onClick={onClick}>
+      <span className="ellipsis">{name}</span>{count > 0 && <small>{count}</small>}
     </button>
   );
 }
@@ -289,8 +284,9 @@ function Panel({ id, title, hint, n, action, children }: { id: string; title: st
   );
 }
 
-export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
-  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, addWorld, add, claudeOff, classifying, settings } = useStore();
+export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWorld: (w: World) => void }) {
+  const { wide, slot } = useSide();
+  const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, remove, add, claudeOff, classifying, settings } = useStore();
   const t0 = today();
   const thisWeek = mondayOf(t0);
   const home = planWeekStart();
@@ -339,9 +335,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const [picked, setPicked] = useState<Pick>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [openWorld, setOpenWorld] = useState<string | null>(null);
   const [changeId, setChangeId] = useState<string | null>(null);
-  const [newWorld, setNewWorld] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastT = useRef<number>();
   // Telefonda hafta yatay kayar: açılışta bugünün sütununu göster.
@@ -499,8 +493,6 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
     </div>
   );
 
-  const worldTasks = openWorld ? worldPool(openWorld) : [];
-
   return (
     <section className="screen screen-wide plan">
       <header className="plan-top">
@@ -533,56 +525,6 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         onDragEnd={onDragEnd}
         onDragCancel={() => { setDragging(null); setDragEv(null); }}
       >
-        <div className={'pworlds' + (dragging || picked ? ' is-hot' : '')} aria-label="Dünyalar">
-          <span className="pworlds-l">Dünyaya at</span>
-          {worlds.map((w) => (
-            <WorldBtn
-              key={w.id}
-              name={w.name}
-              count={worldPool(w.name).length}
-              open={openWorld === w.name}
-              picking={!!picked}
-              onClick={() => (picked ? toWorld(picked.id, w.name) : setOpenWorld(openWorld === w.name ? null : w.name))}
-            />
-          ))}
-          {newWorld === null ? (
-            <button type="button" className="pworld pworld-new" onClick={() => setNewWorld('')}><Icon name="plus" size={14} /> Yeni dünya</button>
-          ) : (
-            <form
-              className="pworld-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (newWorld.trim()) addWorld(newWorld).then(() => say(`${newWorld.trim()} dünyası açıldı`));
-                setNewWorld(null);
-              }}
-            >
-              <input className="pc-edit" autoFocus placeholder="Dünya adı" value={newWorld} onChange={(e) => setNewWorld(e.target.value)} onBlur={() => !newWorld.trim() && setNewWorld(null)} />
-              <button className="btn btn-primary pbtn-sm">Ekle</button>
-            </form>
-          )}
-        </div>
-
-        {openWorld && (
-          <div className="pdrawer">
-            <div className="pdrawer-h">
-              <b>{openWorld}</b>
-              <small className="muted">{worldTasks.length} iş · haftaya sürükle</small>
-              <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setOpenWorld(null)}>Kapat</button>
-            </div>
-            {worldTasks.length === 0 && <p className="muted small">Bu dünyada bekleyen iş yok.</p>}
-            {(['plan', 'someday'] as const).map((b) => {
-              const list = worldTasks.filter((t) => t.bucket === b);
-              if (!list.length) return null;
-              return (
-                <div key={b}>
-                  <div className="plbl">{b === 'plan' ? 'Plan' : 'Çekmece'}</div>
-                  <div className="pgrid">{list.map((t) => card(t, 'mini'))}</div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
         <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
         <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span>{hiddenEvents.length > 0 && <button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button>}</div>
@@ -734,13 +676,21 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
           </Panel>
         </div>
 
+        {wide && slot && createPortal(
+          <div className="gsub pside">
+            {worlds.map((w) => (
+              <SideWorld key={w.id} name={w.name} count={worldPool(w.name).length} picking={!!picked} onClick={() => (picked ? toWorld(picked.id, w.name) : onGoWorld(w))} />
+            ))}
+          </div>,
+          slot
+        )}
         <Trash show={!!dragEv} />
         <DragOverlay>{dragging ? <div className="pc pc-lifted"><span className="pc-title">{dragging.title}</span></div> : dragEv ? <div className={'pmeet pc-lifted' + (isVip(dragEv) ? ' is-vip' : '')}><span className="pc-time">{dragEv.all_day ? 'Gün' : hm(dragEv.starts_at)}</span><span className="ellipsis">{dragEv.title}</span></div> : null}</DragOverlay>
       </DndContext>
 
       {picked && (
         <div className="pickbar" role="status">
-          <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne ya da dünyaya dokun.</span>
+          <span className="ellipsis">“{picked.title}” seçildi. {wide ? 'Şimdi bir güne ya da soldaki dünyaya dokun.' : 'Şimdi bir güne dokun.'}</span>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
         </div>
       )}
