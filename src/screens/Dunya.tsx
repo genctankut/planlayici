@@ -104,7 +104,8 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const waiting = open.filter((t) => !isFresh(t) && t.bucket === 'waiting');
   const someday = open.filter((t) => !isFresh(t) && t.bucket === 'someday').sort((a, b) => age(b) - age(a));
   const routines = recurrences.filter((r) => r.area === world.name);
-  const onOpen = (t: Task) => { if (t.w_inbox || t.needs_review) update(t.id, { w_inbox: false, needs_review: false }); openTask(t); };
+  // Açmak ya da linke girmek görevi yerinden oynatmaz; yalnızca "Nereye?" seçilince Yeni gelenler'den çıkar.
+  const onOpen = (t: Task) => openTask(t);
   const rows = (ts: Task[], showDate = false) => ts.map((t) => <TaskRow key={t.id} task={t} onOpen={onOpen} showDate={showDate} hideArea />);
 
   // ---- takvim ----

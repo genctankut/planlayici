@@ -803,7 +803,7 @@ button:disabled { cursor: not-allowed; }
 .pl-add input:focus { outline: none; }
 .pl-filter { display: flex; gap: 6px; flex-wrap: wrap; }
 .pl-t { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--cream); }
-.pl-h, .pl-r { display: grid; grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.5fr) 32px; align-items: center; gap: 6px; padding: 4px 8px; }
+.pl-h, .pl-r { display: grid; grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 32px; align-items: center; gap: 6px; padding: 4px 8px; }
 .pl-h { background: var(--sand); font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding-top: 8px; padding-bottom: 8px; }
 .pl-r + .pl-r { border-top: 1px solid var(--line); }
 .pl-r input { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--text); padding: 8px 4px; border-radius: 6px; }
