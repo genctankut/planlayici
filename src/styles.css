@@ -882,3 +882,5 @@ button:disabled { cursor: not-allowed; }
 .pc-lifted { box-shadow: 0 10px 28px rgba(59, 42, 30, .22); max-width: 280px; cursor: grabbing; }
 .wflash { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--coffee); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: 0 8px 24px rgba(59, 42, 30, .25); z-index: 60; max-width: calc(100vw - 32px); }
 @media (min-width: 761px) { .wflash { bottom: 28px; } }
+.wsub .is-dragging { opacity: .35; }
+.wsub .wrow { cursor: grab; }
