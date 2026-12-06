@@ -19,7 +19,7 @@ import { longDate, today } from './dates';
 import type { Task, World } from './types';
 
 type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
-// Ana menü: Inbox · Bugün · Planla · Dünya (Çekmece, Planla'nın altında)
+// Ana menü: Inbox · Bugün · Planla · Dünya (Planla'nın alt menüsü yok)
 const TABS: [Tab, string, string][] = [
   ['inbox', 'Inbox', 'capture'],
   ['bugun', 'Bugün', 'sun'],
@@ -132,13 +132,7 @@ function Shell() {
           {late > 0 && <span className="tab-badge gnav-late">{late}</span>}
         </button>
       </div>
-      <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week', true)}</NavDrop>
-      {menuOpen.hafta && (
-        <div className="gsub">
-          {sub('Bu hafta', tab === 'hafta', () => go('hafta'))}
-          {sub('Çekmece', tab === 'cekmece', () => go('cekmece'), tasks.filter((t) => !t.done_at && (t.bucket === 'waiting' || t.bucket === 'someday')).length)}
-        </div>
-      )}
+      <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week', false)}</NavDrop>
       {head('dunya', 'Dünya', 'globe', true)}
       {menuOpen.dunya && (
         tab === 'dunya' || tab === 'inbox' || tab === 'hafta'

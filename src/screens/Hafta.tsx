@@ -526,8 +526,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   const toWorld = (id: string, w: string) => {
     const t = find(id);
     if (!t) return;
-    const keepSomeday = t.bucket === 'someday';
-    update(id, { area: w, bucket: keepSomeday ? 'someday' : 'plan', scheduled_date: null, needs_review: false, w_inbox: false });
+    // Dünyaya bırakılan iş dünyanın görev listesinde görünür (çekmeceye/someday'e saklanmaz).
+    update(id, { area: w, bucket: 'plan', scheduled_date: null, needs_review: false, w_inbox: false });
     setPicked(null);
     say(`“${t.title}” → ${w}`);
   };
