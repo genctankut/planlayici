@@ -14,6 +14,7 @@ import { BASICS, MODULE_GROUPS, type Module } from '../modules';
 import { addDays, daysBetween, iso, mondayOf, MONTHS, parse, today, DAY_SHORT, DAY_LONG } from '../dates';
 import { describe } from '../recurrence';
 import { RepeatPick } from '../components/RepeatPick';
+import { RoutineTime } from '../components/RoutineTime';
 import type { Project, Task, World } from '../types';
 import { Proje } from './Proje';
 import { ago, claude, ClaudeError, loadClaude, type WorldBrief } from '../claude';
@@ -78,6 +79,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [newWorld, setNewWorld] = useState<string | null>(null);
   const [rTitle, setRTitle] = useState('');
   const [rRule, setRRule] = useState<string | null>(null);
+  const [rTime, setRTime] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
   const [wb, setWb] = useState<WorldBrief | null>(null);
@@ -622,19 +624,23 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               <p className="muted small">Zamanı gelince kendiliğinden haftana düşer.</p>
               {routines.map((r) => (
                 <div key={r.id} className="wit">
-                  <span className="wit-x"><b><Icon name="repeat" size={12} /> {r.title}</b><span>{describe(r.rrule)}{r.time_of_day ? ' · ' + r.time_of_day.slice(0, 5) : ''}</span></span>
+                  <span className="wit-x"><b><Icon name="repeat" size={12} /> {r.title}</b><span>{describe(r.rrule)}</span></span>
+                  <RoutineTime r={r} />
                   <button type="button" className="icon-btn" aria-label={`${r.title} rutinini sil`} onClick={() => removeRecurrence(r.id)}><Icon name="trash" size={15} /></button>
                 </div>
               ))}
               <form className="wroutine" onSubmit={async (e) => {
                 e.preventDefault();
                 if (!rTitle.trim() || !rRule) return;
-                await addRecurrence({ title: rTitle.trim(), rrule: rRule, area: world.name, time_of_day: null });
-                setRTitle('');
+                await addRecurrence({ title: rTitle.trim(), rrule: rRule, area: world.name, time_of_day: rTime || null });
+                setRTitle(''); setRTime('');
               }}>
                 <input className="baddrow-in" placeholder="+ Rutin (ör. Araç yıkama)" value={rTitle} onChange={(e) => setRTitle(e.target.value)} />
                 {rTitle.trim() && (<>
                   <RepeatPick onChange={setRRule} />
+                  <label className="wroutine-time">Saat (boş = saatsiz)
+                    <input type="time" className="field" value={rTime} onChange={(e) => setRTime(e.target.value)} />
+                  </label>
                   <button className="btn btn-ghost bbtn-sm" disabled={!rRule}>Rutini ekle</button>
                 </>)}
               </form>
