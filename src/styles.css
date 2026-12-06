@@ -872,3 +872,13 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 760px) {
   .pl-idea .pl-state { justify-self: start; }
 }
+
+/* Dünya: görevi sürükle, sol menüye / Plan'a / güne bırak */
+.wdrag { touch-action: manipulation; }
+.wdrag.is-dragging { opacity: .35; }
+.wsub .wrow.is-over, .wsec-h.is-over { background: var(--ochre-bg); outline: 2px dashed var(--clay); outline-offset: -2px; border-radius: 8px; }
+.wplanq { border-color: var(--line-2); }
+.wplanq.is-over { outline: 2px dashed var(--clay); outline-offset: -2px; background: var(--warm-bg); }
+.pc-lifted { box-shadow: 0 10px 28px rgba(59, 42, 30, .22); max-width: 280px; cursor: grabbing; }
+.wflash { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--coffee); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: 0 8px 24px rgba(59, 42, 30, .25); z-index: 60; max-width: calc(100vw - 32px); }
+@media (min-width: 761px) { .wflash { bottom: 28px; } }

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { taskToPage } from '../toPage';
 import { supabase } from '../supabase';
 import { useStore } from '../store';
 import { Icon } from '../components/Icon';
@@ -26,8 +28,18 @@ type Plus = false | 'menu' | 'folder' | 'project';
 const age = (t: Task) => daysBetween(iso(new Date([t.created_at, t.updated_at].filter(Boolean).sort().pop()!)), today());
 const dm = (d: string) => `${parse(d).getDate()} ${MONTHS[parse(d).getMonth()]}`;
 
+// Görev sürüklenir; sol menüdeki sayfa/liste, Görevler ya da Plan başlığı ve Plan'daki günler bırakma yeridir.
+function Drag({ id, children }: { id: string; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
+  return <div ref={setNodeRef} {...listeners} {...attributes} role={undefined} tabIndex={undefined} className={'wdrag' + (isDragging ? ' is-dragging' : '')}>{children}</div>;
+}
+function Drop({ id, className, children }: { id: string; className?: string; children: ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return <div ref={setNodeRef} className={(className || '') + (isOver ? ' is-over' : '')}>{children}</div>;
+}
+
 export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
-  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff, toggleDone } = useStore();
+  const { worlds, tasks, recurrences, update, add, addWorld, addRecurrence, removeRecurrence, claudeOff, toggleDone, remove } = useStore();
   const [wid, setWid] = useState<string | null>(() => { try { return localStorage.getItem('dunya-secili'); } catch { return null; } });
   const world: World | undefined = worlds.find((w) => w.id === wid) || worlds[0];
   const [openSide, setOpenSide] = useState(true);
@@ -59,6 +71,13 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const [q, setQ] = useState('');
   const [qa, setQa] = useState<{ q: string; a: string } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [dragT, setDragT] = useState<Task | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } })
+  );
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); }, [flash]);
 
   useEffect(() => { if (world) try { localStorage.setItem('dunya-secili', world.id); } catch { /* yok */ } }, [world]);
   useEffect(() => {
@@ -101,16 +120,32 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   // ---- görevler ----
   const mine = tasks.filter((t) => t.area === world.name);
   const open = mine.filter((t) => !t.done_at && t.bucket !== 'project');
-  const fresh = open.filter((t) => t.w_inbox || t.needs_review).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const gOpen = open.filter((t) => !t.w_plan); // Plan'a atılanlar Görevler'de görünmez
+  const planned = open.filter((t) => t.w_plan && !t.scheduled_date);
+  const fresh = gOpen.filter((t) => t.w_inbox || t.needs_review).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const isFresh = (t: Task) => !!(t.w_inbox || t.needs_review);
-  const dated = open.filter((t) => !isFresh(t) && t.bucket === 'plan' && t.scheduled_date).sort((a, b) => (a.scheduled_date! + (a.time_of_day || '')).localeCompare(b.scheduled_date! + (b.time_of_day || '')));
-  const loose = open.filter((t) => !isFresh(t) && t.bucket === 'plan' && !t.scheduled_date);
-  const waiting = open.filter((t) => !isFresh(t) && t.bucket === 'waiting');
-  const someday = open.filter((t) => !isFresh(t) && t.bucket === 'someday').sort((a, b) => age(b) - age(a));
+  const dated = gOpen.filter((t) => !isFresh(t) && t.bucket === 'plan' && t.scheduled_date).sort((a, b) => (a.scheduled_date! + (a.time_of_day || '')).localeCompare(b.scheduled_date! + (b.time_of_day || '')));
+  const loose = gOpen.filter((t) => !isFresh(t) && t.bucket === 'plan' && !t.scheduled_date);
+  const waiting = gOpen.filter((t) => !isFresh(t) && t.bucket === 'waiting');
+  const someday = gOpen.filter((t) => !isFresh(t) && t.bucket === 'someday').sort((a, b) => age(b) - age(a));
   const routines = recurrences.filter((r) => r.area === world.name);
   // Açmak ya da linke girmek görevi yerinden oynatmaz; yalnızca "Nereye?" seçilince Yeni gelenler'den çıkar.
   const onOpen = (t: Task) => openTask(t);
-  const rows = (ts: Task[], showDate = false) => ts.map((t) => <TaskRow key={t.id} task={t} onOpen={onOpen} showDate={showDate} hideArea />);
+  const rows = (ts: Task[], showDate = false) => ts.map((t) => <Drag key={t.id} id={t.id}><TaskRow task={t} onOpen={onOpen} showDate={showDate} hideArea /></Drag>);
+  const dropTask = async (t: Task, to: string) => {
+    if (to.startsWith('day:')) return update(t.id, { bucket: 'plan', scheduled_date: to.slice(4), w_plan: false, w_inbox: false, needs_review: false });
+    if (to === 'sec:plan') { if (!t.w_plan || t.scheduled_date) { await update(t.id, { bucket: 'plan', scheduled_date: null, w_plan: true, w_inbox: false, needs_review: false }); setFlash(`"${t.title.slice(0, 40)}" Plan'a eklendi, planlanacak`); } return; }
+    if (to === 'sec:gorev') { if (t.w_plan) { await update(t.id, { w_plan: false }); setFlash(`"${t.title.slice(0, 40)}" Görevler'e döndü`); } return; }
+    if (to.startsWith('page:')) {
+      const pg = pages.find((x) => x.id === to.slice(5));
+      if (!pg) return;
+      const nb = await taskToPage(t, pg);
+      if (!nb) return setErr('Sayfaya eklenemedi.');
+      setPages((ps) => ps.map((x) => (x.id === pg.id ? { ...x, blocks: nb, updated_at: new Date().toISOString() } : x)));
+      await remove(t.id);
+      setFlash(`"${t.title.slice(0, 40)}" → ${pg.title || 'sayfa'}`);
+    }
+  };
 
   // ---- takvim ----
   const onDay = (d: string) => mine.filter((t) => t.scheduled_date === d && (t.bucket === 'plan' || t.bucket === 'project') && (!t.done_at || t.scheduled_date >= addDays(today(), -14)))
@@ -255,12 +290,12 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
 
   const pageIcon = (p: Page) => (p.kind === 'link' ? 'link' : p.kind === 'checklist' ? 'check' : p.kind === 'table' ? 'table' : 'doc');
   const sideItem = (p: Page) => (
-    <div key={p.id} className="wrow">
+    <Drop key={p.id} id={'page:' + p.id} className="wrow">
       <button type="button" className={'wpage' + (edit?.id === p.id ? ' is-on' : '')} onClick={() => openPage(p)} title={pageLabel(p)}>
         <Icon name={pageIcon(p)} size={13} /> <span className="ellipsis">{p.title || 'Başlıksız'}</span>{p.claude_new && <span className="wdot" aria-label="yeni" />}
       </button>
       {dots('p:' + p.id, p.title, pageActs(p))}
-    </div>
+    </Drop>
   );
   const noteRow = (p: Page) => (
     <div key={p.id} className="wrow wnote-r">
@@ -276,6 +311,10 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
   const loosePages = pages.filter((p) => !p.folder_id);
 
   return (
+    <DndContext sensors={sensors}
+      onDragStart={(e) => setDragT(tasks.find((t) => t.id === e.active.id) || null)}
+      onDragCancel={() => setDragT(null)}
+      onDragEnd={(e) => { const t = tasks.find((x) => x.id === e.active.id); setDragT(null); if (t && e.over) dropTask(t, String(e.over.id)); }}>
     <div className="wapp">
       <nav className="wside" aria-label="Dünyalar">
         <span className="wside-h">Dünyalar</span>
@@ -294,13 +333,13 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                   {/* İki sabit başlık: Görevler ve Plan. Altına sayfa, liste, klasör biz ekleriz. */}
                   {(['gorev', 'plan'] as Sec[]).map((sec) => (
                     <div key={sec} className="wsec">
-                      <div className="wrow wsec-h">
+                      <Drop id={'sec:' + sec} className="wrow wsec-h">
                         <button type="button" className={'wsec-b' + (!edit && !pid && tab === (sec === 'gorev' ? 'gorev' : 'takvim') ? ' is-on' : '')}
                           onClick={() => { setEdit(null); setPid(null); setTab(sec === 'gorev' ? 'gorev' : 'takvim'); }}>
                           <Icon name={sec === 'gorev' ? 'check' : 'week'} size={14} /> <span>{sec === 'gorev' ? 'Görevler' : 'Plan'}</span>
                         </button>
                         <button type="button" className="wsec-add" aria-label={(sec === 'gorev' ? 'Görevler' : 'Plan') + ' altına ekle'} title="Altına ekle" onClick={() => openPlus(null, sec)}><Icon name="plus" size={13} /></button>
-                      </div>
+                      </Drop>
                       <div className="wsec-in">
                         {loosePages.filter((p) => secOf(p) === sec).map(sideItem)}
                         {folders.filter((f) => secOf(f) === sec).map((f) => {
@@ -372,7 +411,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
         )}
 
         <div className="wtabs" role="tablist">
-          {([['gorev', 'Görevler', open.filter((t) => t.bucket !== 'someday').length], ['takvim', 'Plan', null], ['notlar', 'Notlar', pages.length]] as [Tab, string, number | null][]).map(([k, l, n]) => (
+          {([['gorev', 'Görevler', gOpen.filter((t) => t.bucket !== 'someday').length], ['takvim', 'Plan', null], ['notlar', 'Notlar', pages.length]] as [Tab, string, number | null][]).map(([k, l, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={'wtab' + (tab === k ? ' is-on' : '')} onClick={() => setTab(k)}>{l} {n ? <small>{n}</small> : null}</button>
           ))}
         </div>
@@ -417,19 +456,27 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
               )}
             </div>
 
+            {(planned.length > 0 || dragT) && (
+              <Drop id="sec:plan" className="wbox wplanq">
+                <h3 className="wbox-h">Planlanacak {planned.length > 0 && <small className="muted">{planned.length}</small>}</h3>
+                <p className="muted small">Bir güne sürükle ya da göreve dokunup gün seç.</p>
+                <div className="wrows">{rows(planned)}</div>
+              </Drop>
+            )}
+
             {cal === 'hafta' && (
               // Genel Hafta ekranı gibi: 7 gün yan yana (telefonda yana kayar).
               <div className="pweek-scroll wweek-scroll">
                 <div className="pweek wweek7">
                   {Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map((d, i) => (
-                    <div key={d} className={'pday' + (d === today() ? ' is-today' : '') + (d < today() ? ' is-past' : '')}>
+                    <Drop key={d} id={'day:' + d} className={'pday' + (d === today() ? ' is-today' : '') + (d < today() ? ' is-past' : '')}>
                       <div className="pday-head">
                         <b>{DAY_SHORT[i]}</b>
                         <small>{parse(d).getDate()} {MONTH_SHORT[parse(d).getMonth()]}</small>
                         <button type="button" className="icon-btn wwk-add" aria-label={`${DAY_LONG[i]} gününe görev ekle`} onClick={() => setPick(pick === d ? null : d)}><Icon name="plus" size={14} /></button>
                       </div>
                       {onDay(d).map((t) => (
-                        <div key={t.id} className={'pc pc-day' + (t.done_at ? ' is-done' : '') + (t.recurrence_id ? ' is-rout' : '')}>
+                        <Drag key={t.id} id={t.id}><div className={'pc pc-day' + (t.done_at ? ' is-done' : '') + (t.recurrence_id ? ' is-rout' : '')}>
                           <div className="pc-main">
                             <button type="button" className={'checkbox' + (t.done_at ? ' is-done' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Bitti'} onClick={() => toggleDone(t)}>{t.done_at && <Icon name="check" size={12} />}</button>
                             <button type="button" className="pc-title wwk-t" onClick={() => onOpen(t)}>
@@ -437,10 +484,10 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                               {t.recurrence_id && <Icon name="repeat" size={11} />} {t.title}
                             </button>
                           </div>
-                        </div>
+                        </div></Drag>
                       ))}
                       {pick === d && <QuickAdd placeholder="+ Görev" onAdd={(tt) => add({ title: tt, bucket: 'plan', area: world.name, scheduled_date: d })} />}
-                    </div>
+                    </Drop>
                   ))}
                 </div>
               </div>
@@ -591,6 +638,9 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
         />
       )}
 
+      {flash && <div className="wflash" role="status">{flash}</div>}
     </div>
+    <DragOverlay>{dragT ? <div className="pc pc-lifted"><span className="pc-title">{dragT.title}</span></div> : null}</DragOverlay>
+    </DndContext>
   );
 }
