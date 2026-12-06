@@ -7,6 +7,7 @@ import { buildTask } from '../capture';
 import { Notebook } from '../components/Notebook';
 import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
 import type { Task } from '../types';
+import { WorldPick } from '../components/WorldPick';
 
 type Filter = 'all' | 'work' | 'life';
 
@@ -29,6 +30,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const [cap, setCap] = useState('');
   const [dest, setDest] = useState<'inbox' | 'today'>('inbox');
   const [toast, setToast] = useState<string | null>(null);
+  const [mv, setMv] = useState<Task | null>(null);
 
   const list = todayList(tasks);
   const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
@@ -76,6 +78,11 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
             </span>
           )}
         </button>
+        {t && !t.done_at && (
+          <button type="button" className="prow-mv" aria-label="Dünyasını değiştir (İş ↔ diğer)" title="Taşı: İş ↔ diğer dünya" onClick={() => setMv(t)}>
+            <Icon name="swap" size={17} />
+          </button>
+        )}
         {t && (
           <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
             {t.done_at && <Icon name="check" size={14} />}
@@ -179,6 +186,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
           </form>
         </div>
       )}
+      {mv && <WorldPick task={mv} onClose={() => setMv(null)} />}
       {toast && <div className="ptoast" role="status">{toast}</div>}
     </section>
   );
