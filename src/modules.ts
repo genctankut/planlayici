@@ -48,7 +48,7 @@ export const MODULE_GROUPS: [string, Module[]][] = [
     { id: 'people', title: 'Kişiler', desc: 'Usta, servis, doktor', kind: 'table', items: [row('Ad', 'telefon · not')] },
     { id: 'inventory', title: 'Envanter', desc: 'Eşyalar, gardırop, depo', kind: 'table', items: [row('Eşya', 'nerede · adet')] },
     { id: 'gallery', title: 'Galeri / ilham panosu', desc: 'Görsel ve kombin linkleri', kind: 'link' },
-    { id: 'places', title: 'Yerler listesi', desc: 'Gidilecek restoran, mekan', kind: 'checklist', items: [todo('Yer adı')] },
+    { id: 'places', title: 'Yerler listesi', desc: 'Maps linki: ad, tür, konum, gidildi', kind: 'checklist' },
     { id: 'reading', title: 'Okuma / izleme listesi', desc: 'Kitap, film, dizi, podcast', kind: 'checklist', items: [todo('Kitap / film adı')] },
     { id: 'guests', title: 'Etkinlik / davetli listesi', desc: 'Kim geliyor, ne getiriyor', kind: 'table', items: [row('Kişi', 'geliyor mu · ne getiriyor')] }
   ]]

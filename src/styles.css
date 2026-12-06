@@ -795,3 +795,34 @@ button:disabled { cursor: not-allowed; }
 .sheet-tools { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; padding: 2px 0; }
 .sheet-tools button { flex: none; border: 1px solid var(--line); background: var(--cream); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
 .sheet-tools button:hover { background: var(--sand); }
+
+/* Yerler listesi (Google Maps) */
+.pl { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.pl-add { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 12px; padding: 4px 6px 4px 12px; background: var(--cream); color: var(--faded); }
+.pl-add input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; padding: 8px 0; color: var(--text); }
+.pl-add input:focus { outline: none; }
+.pl-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.pl-t { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--cream); }
+.pl-h, .pl-r { display: grid; grid-template-columns: 36px minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.5fr) 32px; align-items: center; gap: 6px; padding: 4px 8px; }
+.pl-h { background: var(--sand); font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding-top: 8px; padding-bottom: 8px; }
+.pl-r + .pl-r { border-top: 1px solid var(--line); }
+.pl-r input { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 14.5px; color: var(--text); padding: 8px 4px; border-radius: 6px; }
+.pl-r input:focus { outline: none; background: var(--paper, #fff); box-shadow: inset 0 0 0 1px var(--line); }
+.pl-r input::placeholder { color: var(--faded); }
+.pl-name { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.pl-name input { font-weight: 600; }
+.pl-name .icon-btn { flex: none; width: 30px; height: 30px; color: var(--muted); }
+.pl-r.is-done .pl-name input { text-decoration: line-through; color: var(--faded); }
+.pl-r.is-done .checkbox { background: var(--coffee); border-color: var(--coffee); color: #fff; }
+.pl-del { width: 28px; height: 28px; color: var(--faded); opacity: .6; }
+.pl-r:hover .pl-del { opacity: 1; }
+@media (max-width: 760px) {
+  .pl-h { display: none; }
+  .pl-r { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 28px; grid-template-areas: "c n n d" ". k l l" ". o o o"; row-gap: 0; padding: 8px 6px; }
+  .pl-r > .checkbox { grid-area: c; }
+  .pl-name { grid-area: n; }
+  .pl-kind { grid-area: k; font-size: 13px !important; color: var(--muted) !important; }
+  .pl-loc { grid-area: l; font-size: 13px !important; color: var(--muted) !important; }
+  .pl-note { grid-area: o; font-size: 13.5px !important; }
+  .pl-del { grid-area: d; }
+}
