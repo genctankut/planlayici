@@ -994,3 +994,10 @@ button:disabled { cursor: not-allowed; }
 .nav-n { position: absolute; top: -5px; left: 100%; margin-left: -6px; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 999px; background: var(--coffee); color: var(--on-coffee); font-weight: 600; }
 @media (pointer: coarse) { .gnav-arrow, .itree-arrow { min-width: 44px; min-height: 44px; } .itg { min-height: 44px; } }
 .gnav-late { margin-left: auto; }
+
+/* Dünya satırı: ad ana ekranı açar, soldaki ok alt menüyü açıp kapatır; "Ana sayfa" sabit ilk satır */
+.wb-row { display: flex; align-items: center; gap: 2px; }
+.wb-row .wb { flex: 1; min-width: 0; }
+.wb-tog { flex: none; width: 26px; min-height: 34px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 8px; color: var(--muted); }
+.wb-tog:hover { background: var(--sand); color: var(--text); }
+.wsub .whome .wsec-b { font-weight: 600; }
