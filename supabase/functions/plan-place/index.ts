@@ -1,4 +1,5 @@
-// Google Maps linkinden yer bilgisi: ad, tür, konum (semt, şehir). Yerler listesi bunu çağırır.
+// Link listeleri için bilgi: Maps linkinden ad/tür/konum; ürün ya da genel linkten ad/tür/fiyat ya da site.
+// mode: place (Yerler), clothes (Kıyafet), tech (Teknoloji), link (genel).
 // Kimlik: uygulamanın kullanıcı oturumu. Anahtar plan-claude ile aynı yerden (gizli değişken ya da plan_secrets), aynı aylık tavan.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -24,9 +25,10 @@ const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/6
 const isMaps = (u: string) => /(^|\.)(google\.[a-z.]+|goo\.gl|maps\.app\.goo\.gl|g\.co)$/i.test(new URL(u).hostname);
 
 // Kısa linki aç, Google onay sayfasını atla; son adresi ve sayfanın başlık/açıklamasını döndür.
-async function resolve(url: string): Promise<{ final: string; title: string; desc: string }> {
+async function resolve(url: string): Promise<{ final: string; title: string; desc: string; price?: string; site?: string }> {
   let cur = url;
   for (let i = 0; i < 6; i++) {
+    if (!isPublic(cur)) break;
     const r = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA, 'accept-language': 'tr,en;q=0.8', cookie: 'CONSENT=YES+; SOCS=CAI' } });
     const loc = r.headers.get('location');
     if (r.status >= 300 && r.status < 400 && loc) { cur = new URL(loc, cur).toString(); await r.body?.cancel(); continue; }
@@ -34,7 +36,11 @@ async function resolve(url: string): Promise<{ final: string; title: string; des
     if (u.hostname.startsWith('consent.') && u.searchParams.get('continue')) { cur = u.searchParams.get('continue')!; await r.body?.cancel(); continue; }
     const html = (r.headers.get('content-type') ?? '').includes('html') ? (await r.text()).slice(0, 300_000) : '';
     const meta = (p: string) => html.match(new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${p}["'][^>]+content=["']([^"']*)`, 'i'))?.[1] ?? '';
-    return { final: cur, title: meta('og:title') || meta('name'), desc: meta('og:description') || meta('description') };
+    const ldP = html.match(/"price"\s*:\s*"?(\d[\d.,]*)/)?.[1], ldC = html.match(/"priceCurrency"\s*:\s*"([A-Z]{3})"/)?.[1];
+    const amt = meta('product:price:amount') || meta('og:price:amount');
+    const price = amt ? `${amt} ${meta('product:price:currency') || meta('og:price:currency')}`.trim() : ldP ? `${ldP} ${ldC ?? ''}`.trim() : '';
+    const title = meta('og:title') || meta('name') || (html.match(/<title[^>]*>([^<]*)/i)?.[1] ?? '').trim();
+    return { final: cur, title, desc: meta('og:description') || meta('description'), price, site: meta('og:site_name') };
   }
   return { final: cur, title: '', desc: '' };
 }
@@ -48,7 +54,7 @@ function fromUrl(u: string) {
   return { name, coords: at ? `${at[1]},${at[2]}` : '' };
 }
 
-const SCHEMA = {
+const PLACE_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['name', 'kind', 'location'],
   properties: {
     name: { type: 'string', description: 'Mekanın adı' },
@@ -56,6 +62,23 @@ const SCHEMA = {
     location: { type: 'string', description: 'Semt, şehir (ör. Moda, İstanbul). Bilinmiyorsa boş.' }
   }
 };
+
+type Mode = 'place' | 'clothes' | 'tech' | 'link';
+const ITEM: Record<Exclude<Mode, 'place'>, { what: string; kind: string; extra: string }> = {
+  clothes: { what: 'kıyafet/aksesuar ürünü', kind: 'Ürün türü ve marka, "Tür · Marka" biçiminde: Mont · Zara, Spor ayakkabı · Nike, Gömlek · Massimo Dutti. Marka bilinmiyorsa yalnızca tür.', extra: 'Fiyat ve para birimi (ör. 2.499 TL). Sayfada yoksa boş.' },
+  tech: { what: 'teknoloji ürünü', kind: 'Ürün türü ve marka, "Tür · Marka" biçiminde: Kulaklık · Sony, Telefon · Apple, Monitör · LG. Marka bilinmiyorsa yalnızca tür.', extra: 'Fiyat ve para birimi (ör. 12.999 TL). Sayfada yoksa boş.' },
+  link: { what: 'link', kind: 'Kısa tür: Makale, Video, Ürün, Tarif, Mekan, Fikir, Araç, Kurs, Diğer. Gerekirse "Tür · Konu" (Video · Koşu).', extra: 'Sitenin adı (ör. YouTube, Trendyol, Medium).' }
+};
+const itemSchema = (m: Exclude<Mode, 'place'>) => ({
+  type: 'object', additionalProperties: false, required: ['name', 'kind', 'extra'],
+  properties: {
+    name: { type: 'string', description: m === 'link' ? 'Linkin kısa, anlaşılır başlığı' : 'Ürünün kısa adı (model dahil, gereksiz kod ve beden olmadan)' },
+    kind: { type: 'string', description: ITEM[m].kind },
+    extra: { type: 'string', description: ITEM[m].extra }
+  }
+});
+// İç ağ adreslerine istek atılmasın.
+const isPublic = (u: string) => { const h = new URL(u).hostname; return !/^(localhost|0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(h) && h.includes('.'); };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -65,11 +88,13 @@ Deno.serve(async (req) => {
     if (!uid) return json({ error: 'auth', message: 'Oturum yok.' }, 401);
     const body = await req.json().catch(() => ({}));
     const url = String(body.url ?? '').trim();
-    if (!/^https?:\/\//.test(url) || !isMaps(url)) return json({ error: 'bad_url', message: 'Bu bir Google Maps linki değil.' }, 400);
+    const mode: Mode = (['place', 'clothes', 'tech', 'link'] as const).includes(body.mode) ? body.mode : 'place';
+    if (!/^https?:\/\//.test(url) || !isPublic(url)) return json({ error: 'bad_url', message: 'Geçerli bir link değil.' }, 400);
+    if (mode === 'place' && !isMaps(url)) return json({ error: 'bad_url', message: 'Bu bir Google Maps linki değil.' }, 400);
 
-    const r = await resolve(url).catch(() => ({ final: url, title: '', desc: '' }));
-    const p = fromUrl(r.final);
-    const base = { name: p.name || r.title.split('·')[0].trim(), kind: '', location: '', url };
+    const r: { final: string; title: string; desc: string; price?: string; site?: string } = await resolve(url).catch(() => ({ final: url, title: '', desc: '' }));
+    const p = mode === 'place' ? fromUrl(r.final) : { name: '', coords: '' };
+    const base = { name: p.name || r.title.split(mode === 'place' ? '·' : '|')[0].trim(), kind: '', location: '', extra: mode === 'place' ? '' : (r.price || r.site || ''), url };
 
     const key = await keyFor(uid);
     if (!key) return json(base);
@@ -80,9 +105,16 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const res: any = await claude.beta.messages.create({
       model: MODEL, max_tokens: 1000,
+      ...(mode === 'place' ? {} : {
+        system: `Bir ${ITEM[mode].what} linkinden gelen bilgiyle satırı dolduruyorsun. Türkçe, kısa. Sayfa bilgisi azsa linkin adresindeki kelimelerden ve bu ürünü/siteyi tanıyorsan bilgine dayanarak çıkar; emin olmadığını boş bırak, fiyat uydurma.`,
+        messages: [{ role: 'user', content: `Link: ${r.final}\nSayfa başlığı: ${r.title || '-'}\nAçıklama: ${(r.desc || '-').slice(0, 500)}\nSayfadaki fiyat: ${r.price || '-'}\nSite: ${r.site || '-'}` }],
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: itemSchema(mode) } }
+      }),
+      ...(mode !== 'place' ? {} : {
       system: 'Google Maps linkinden gelen bilgiyle mekanı tanımlıyorsun. Türkçe, kısa. Türü mümkün olduğunca belirgin yaz: restoransa ne yemeği (pizza, burger, kebap, balık, sushi, ev yemeği...). Mekanın adından, sayfa açıklamasından ya da bu mekanı tanıyorsan bilgine dayanarak çıkar; emin değilsen alt türü boş bırak, uydurma. Konum için adres ya da koordinattan semt ve şehri çıkar.',
       messages: [{ role: 'user', content: `Link: ${r.final}\nAd: ${base.name || '-'}\nSayfa başlığı: ${r.title || '-'}\nAçıklama/adres: ${r.desc || '-'}\nKoordinat: ${p.coords || '-'}` }],
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: PLACE_SCHEMA } }
+      }),
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'
       // deno-lint-ignore no-explicit-any
     } as any);
@@ -95,7 +127,8 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const text = (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('');
     const out = JSON.parse(text);
-    return json({ name: String(out.name || base.name).slice(0, 120), kind: String(out.kind || '').slice(0, 40), location: String(out.location || '').slice(0, 80), url });
+    const extra = String(out.extra || out.location || base.extra || '').slice(0, 80);
+    return json({ name: String(out.name || base.name).slice(0, 120), kind: String(out.kind || '').slice(0, 50), location: extra, extra, url });
   } catch (e) {
     console.error(e);
     return json({ error: 'server', message: 'Yer bilgisi alınamadı.' }, 500);

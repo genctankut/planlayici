@@ -24,6 +24,12 @@ export const BASICS: Module[] = [
 ];
 
 export const MODULE_GROUPS: [string, Module[]][] = [
+  ['Link listeleri', [
+    { id: 'places', title: 'Yerler listesi', desc: 'Maps linki: ad, tür, konum, gidildi', kind: 'checklist' },
+    { id: 'clothes', title: 'Kıyafet listesi', desc: 'Ürün linki: ad, tür, fiyat, alındı', kind: 'checklist' },
+    { id: 'tech', title: 'Teknoloji listesi', desc: 'Almak istediklerin: ad, tür, fiyat', kind: 'checklist' },
+    { id: 'links', title: 'Link listesi', desc: 'Her link: ad, tür, site, bakıldı', kind: 'checklist' }
+  ]],
   ['Planlama', [
     { id: 'budget', title: 'Aylık bütçe + alışveriş', desc: 'Bu ayın bütçesi, ne alınacak', kind: 'table', items: [row('Aylık bütçe'), row('Harcanan'), row('Kalan'), row('Alınacak 1', 'fiyat')] },
     { id: 'content', title: 'İçerik takvimi', desc: 'Fikir → hazır → paylaşıldı', kind: 'table', items: [row('Gönderi fikri', 'fikir · tarih')] },
@@ -48,7 +54,6 @@ export const MODULE_GROUPS: [string, Module[]][] = [
     { id: 'people', title: 'Kişiler', desc: 'Usta, servis, doktor', kind: 'table', items: [row('Ad', 'telefon · not')] },
     { id: 'inventory', title: 'Envanter', desc: 'Eşyalar, gardırop, depo', kind: 'table', items: [row('Eşya', 'nerede · adet')] },
     { id: 'gallery', title: 'Galeri / ilham panosu', desc: 'Görsel ve kombin linkleri', kind: 'link' },
-    { id: 'places', title: 'Yerler listesi', desc: 'Maps linki: ad, tür, konum, gidildi', kind: 'checklist' },
     { id: 'reading', title: 'Okuma / izleme listesi', desc: 'Kitap, film, dizi, podcast', kind: 'checklist', items: [todo('Kitap / film adı')] },
     { id: 'guests', title: 'Etkinlik / davetli listesi', desc: 'Kim geliyor, ne getiriyor', kind: 'table', items: [row('Kişi', 'geliyor mu · ne getiriyor')] }
   ]]
