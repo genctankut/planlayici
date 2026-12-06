@@ -12,7 +12,7 @@ export interface Settings {
   weather_lon: number;
   weather_place: string;
 }
-const DEFAULT_SETTINGS: Settings = { calendar_ids: [], weather_lat: 41.0082, weather_lon: 28.9784, weather_place: 'İstanbul' };
+const DEFAULT_SETTINGS: Settings = { calendar_ids: [], weather_lat: 39.9334, weather_lon: 32.8597, weather_place: 'Ankara' };
 
 export interface NewTask {
   title: string;
