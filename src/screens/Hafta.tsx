@@ -21,6 +21,7 @@ const collide: CollisionDetection = (args) => {
 };
 import { eventsOn, evKey, label, useStore } from '../store';
 import { supabase } from '../supabase';
+import { inInbox } from '../side';
 import { addDays, DAY_LONG, DAY_SHORT, daysBetween, iso, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
 import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
@@ -106,13 +107,14 @@ function WeekCol({ tasks, picking, onTap, render }: { tasks: Task[]; picking: bo
   return (
     <div
       ref={setNodeRef}
-      className={'pday pday-week' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
+      className={'pweekstrip' + (isOver ? ' is-over' : '') + (picking ? ' is-pickable' : '')}
       onClick={(e) => { if (picking && !(e.target as HTMLElement).closest('.pc')) onTap(); }}
     >
-      <div className="pday-head"><b>Bu hafta</b><small>bir ara</small></div>
-      <div className="plbl">Gün belli değil</div>
-      {tasks.map(render)}
-      <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
+      <div className="pweekstrip-h"><b>Bu hafta bir ara</b><small>gün belli değil</small></div>
+      <div className="pweekstrip-list">
+        {tasks.map(render)}
+        <div className="pdrop">{picking ? 'Buraya dokun' : 'Buraya sürükle'}</div>
+      </div>
     </div>
   );
 }
@@ -371,7 +373,8 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const weekly = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && t.plan_week === start);
   // Yeni iş kutusundan eklenip henüz yerleşmemiş olanlar
   const fresh = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.area && !t.plan_week);
-  const inbox = open.filter((t) => t.bucket === 'inbox' && !t.needs_review);
+  // Sol menüdeki Inbox sayısıyla aynı küme (side.tsx inInbox); emin olmadıkları ayrıca Onay bekleyenler'de.
+  const inbox = open.filter((t) => inInbox(t) && !t.needs_review);
   const review = open.filter((t) => t.needs_review);
   const forgotten = open.filter((t) => t.bucket === 'someday' && !t.project_id && ageDays(t) >= FORGOTTEN_DAYS);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
@@ -389,14 +392,14 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
   const toDay = (id: string, day: string) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, needs_review: false });
+    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, needs_review: false, w_inbox: false });
     setPicked(null);
     say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
   };
   const toWeek = (id: string) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: null, time_of_day: null, plan_week: start, needs_review: false });
+    update(id, { bucket: 'plan', scheduled_date: null, time_of_day: null, plan_week: start, needs_review: false, w_inbox: false });
     setPicked(null);
     say('Bu haftaya eklendi, gün belli değil');
   };
@@ -581,6 +584,7 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
         )}
 
         <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
+        <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
         <div className="plegend"><span><i className="is-cal" />Telefon takviminden</span><span><i className="is-ours" />Bizim eklediklerimiz</span><span><i className="is-vip" />Asuman / Ayça davetli</span>{hiddenEvents.length > 0 && <button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button>}</div>
         {showHidden && hiddenEvents.length > 0 && (
           <div className="phidden">
@@ -612,7 +616,6 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 wx={wx[d]}
               />
             ))}
-            <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'day')} />
           </div>
         </div>
 
@@ -624,7 +627,12 @@ export function Hafta({ onOpen }: { onOpen: (t: Task) => void }) {
                 t,
                 'mini',
                 <>
-                  {t.bucket === 'plan' && <span className="pmeta">Bu hafta</span>}
+                  {t.w_inbox && t.area && (
+                    <div className="pfix">
+                      <span>Claude önerisi: {t.area}</span>
+                      <button type="button" onClick={() => { update(t.id, { w_inbox: false, needs_review: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area} onaylandı`); }}><Icon name="check" size={12} /> Doğru</button>
+                    </div>
+                  )}
                   {t.claude_title && (
                     <div className="pfix">
                       <span>Claude: “{t.claude_title}”</span>
