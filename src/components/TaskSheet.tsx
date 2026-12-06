@@ -6,6 +6,8 @@ import { weeklyRule } from '../recurrence';
 import { Icon } from './Icon';
 import { firstUrl, LinkChip } from './LinkChip';
 import { supabase } from '../supabase';
+import { flatten, type Block } from './PageView';
+import { claude } from '../claude';
 
 type Dest = 'today' | 'tomorrow' | 'pool' | 'waiting' | 'someday' | 'inbox';
 
@@ -48,12 +50,14 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   const [title, setTitle] = useState('');
   const [repeatDays, setRepeatDays] = useState<number[]>([]);
   const [showRepeat, setShowRepeat] = useState(false);
+  const [lists, setLists] = useState<{ id: string; title: string; world: string; blocks: Block[] }[] | null>(null);
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
       setRepeatDays([]);
       setShowRepeat(false);
+      setLists(null);
     }
   }, [task]);
 
@@ -151,6 +155,54 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
                   }}>
                   Tekrarı kaydet
                 </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {(task.link || firstUrl(task.title)) && (
+          <div className="tolist">
+            {lists === null ? (
+              <button type="button" className="text-btn" onClick={async () => {
+                // Linki bir link listesine (Yerler, Kıyafet, Teknoloji, Link listesi) at; görev kalkar.
+                const { data } = await supabase.from('plan_pages').select('id,title,world_id,blocks').not('blocks', 'is', null);
+                const wn = (id: string) => worlds.find((w) => w.id === id)?.name || '';
+                setLists(((data || []) as { id: string; title: string; world_id: string; blocks: Block[] }[])
+                  .filter((p) => (p.blocks || []).some((b) => b.type === 'places'))
+                  .map((p) => ({ id: p.id, title: p.title || 'Adsız liste', world: wn(p.world_id), blocks: p.blocks })));
+              }}>
+                <Icon name="link" size={16} /> Link listesine at
+              </button>
+            ) : lists.length === 0 ? (
+              <small className="muted">Henüz link listesi yok. Dünya'da + → Link listesi ile aç.</small>
+            ) : (
+              <>
+                <div className="label">Hangi listeye?</div>
+                <div className="chips">
+                  {lists.map((l) => (
+                    <button key={l.id} type="button" className="pill pill-sm" onClick={async () => {
+                      const url = (task.link || firstUrl(task.title))!;
+                      const rest = (title.trim() || task.title).replace(url, '').trim();
+                      const name = task.claude_title || rest;
+                      const id = Math.random().toString(36).slice(2, 10);
+                      const bi = l.blocks.findIndex((b) => b.type === 'places');
+                      const b = l.blocks[bi] as Extract<Block, { type: 'places' }>;
+                      const blocks = l.blocks.map((x, i) => (i === bi ? { ...b, items: [...b.items, { id, url, name, kind: '', loc: '', note: name === rest ? '' : rest }] } : x));
+                      const f = flatten(blocks);
+                      const { error } = await supabase.from('plan_pages').update({ blocks, body: f.body || null }).eq('id', l.id);
+                      if (error) return;
+                      await remove(task.id);
+                      onClose();
+                      // Başlık ve bilgiler arkadan dolar.
+                      try {
+                        const r = await claude<{ name: string; kind: string; extra?: string; location?: string }>('place', { url, mode: b.mode || 'place' }, 'plan-place');
+                        const { data } = await supabase.from('plan_pages').select('blocks').eq('id', l.id).single();
+                        const nb = ((data?.blocks || []) as Block[]).map((x) => (x.type === 'places' ? { ...x, items: x.items.map((it) => (it.id === id ? { ...it, name: it.name || r.name, kind: it.kind || r.kind, loc: it.loc || r.extra || r.location || '' } : it)) } : x));
+                        await supabase.from('plan_pages').update({ blocks: nb, body: flatten(nb).body || null }).eq('id', l.id);
+                      } catch { /* başlık boş kalır, elle yazılır */ }
+                    }}>{l.title}{l.world ? ` · ${l.world}` : ''}</button>
+                  ))}
+                </div>
               </>
             )}
           </div>

@@ -826,3 +826,15 @@ button:disabled { cursor: not-allowed; }
   .pl-note { grid-area: o; font-size: 13.5px !important; }
   .pl-del { grid-area: d; }
 }
+
+/* Standart link listesi: Başlık + Not + ek sütunlar */
+.pl-colh { text-align: left; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-colh:hover { color: var(--coffee); }
+.pl-addcol { align-self: flex-start; font-size: 13.5px; }
+@media (max-width: 760px) {
+  .pl-simple .pl-r { grid-template-columns: minmax(0, 1fr) 28px !important; grid-template-areas: none; }
+  .pl-simple .pl-r > * { grid-area: auto; grid-column: 1 / 2; }
+  .pl-simple .pl-name { grid-column: 1 / 2; grid-row: 1; }
+  .pl-simple .pl-del { grid-column: 2; grid-row: 1; }
+  .pl-simple .pl-x { font-size: 13.5px !important; color: var(--muted) !important; }
+}

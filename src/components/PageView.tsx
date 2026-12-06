@@ -16,7 +16,7 @@ export type Block =
   | { id: string; type: 'todo'; items: { t: string; done?: boolean }[] }
   | { id: string; type: 'table'; rows: string[][] }
   | { id: string; type: 'link'; url: string; v: string }
-  | { id: string; type: 'places'; items: Place[]; mode?: ListMode };
+  | { id: string; type: 'places'; items: Place[]; mode?: ListMode; cols?: string[] };
 type BType = Block['type'];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -63,7 +63,7 @@ export function flatten(blocks: Block[]): { body: string; items: Item[]; url: st
   let url: string | null = null;
   for (const b of blocks) {
     if (b.type === 'text' || b.type === 'h') { if (b.v.trim()) lines.push(b.v); }
-    else if (b.type === 'places') { lines.push(...b.items.map((x) => [x.done ? '[x]' : '[ ]', x.name, x.kind, x.loc, x.note, x.url].filter(Boolean).join(' — '))); items ??= b.items.map((x) => ({ t: x.name || x.url, v: [x.kind, x.loc].filter(Boolean).join(' · '), done: !!x.done })); }
+    else if (b.type === 'places') { lines.push(...b.items.map((x) => [b.mode === 'link' ? '' : x.done ? '[x]' : '[ ]', x.name, b.mode === 'link' ? '' : x.kind, b.mode === 'link' ? '' : x.loc, x.note, ...Object.values(x.x || {}), x.url].filter(Boolean).join(' — '))); items ??= b.items.map((x) => ({ t: x.name || x.url, v: [x.kind, x.loc].filter(Boolean).join(' · '), done: !!x.done })); }
     else if (b.type === 'todo') { lines.push(...b.items.filter((i) => i.t.trim()).map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t}`)); items ??= b.items.map((i) => ({ t: i.t, done: !!i.done })); }
     else if (b.type === 'table') { lines.push(...b.rows.map((r) => r.join(' | '))); items ??= rowsToItems(b.rows); }
     else if (b.type === 'link') { if (b.url) { lines.push(b.url); url ??= b.url; } if (b.v.trim()) lines.push(b.v); }
@@ -205,7 +205,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose }: {
       case 'table':
         return <Sheet rows={b.rows} onChange={(rows) => put(b.id, { rows })} />;
       case 'places':
-        return <Places mode={b.mode || 'place'} items={b.items} onChange={(fn) => setBlocks((bs) => bs.map((x) => (x.id === b.id && x.type === 'places' ? { ...x, items: fn(x.items) } : x)))} />;
+        return <Places mode={b.mode || 'place'} cols={b.cols} onCols={(cols) => put(b.id, { cols } as Partial<Block>)} items={b.items} onChange={(fn) => setBlocks((bs) => bs.map((x) => (x.id === b.id && x.type === 'places' ? { ...x, items: fn(x.items) } : x)))} />;
       case 'link':
         return (
           <div className="pv-link">
