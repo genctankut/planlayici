@@ -6,7 +6,7 @@ import { pageLabel, QuickAdd, type Folder, type Page } from '../components/Pages
 import { flatten, moduleBlocks, PageView } from '../components/PageView';
 import { NewPagePicker } from '../components/NewPage';
 import { TaskRow } from '../components/TaskRow';
-import { BASICS, type Module } from '../modules';
+import { BASICS, MODULE_GROUPS, type Module } from '../modules';
 import { addDays, daysBetween, iso, mondayOf, MONTHS, parse, today, DAY_SHORT, DAY_LONG } from '../dates';
 import { describe, weeklyRule } from '../recurrence';
 import type { Project, Task, World } from '../types';
@@ -516,8 +516,8 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
             </div>
             {plus === 'menu' ? (
               <div className="wplus-l">
-                {BASICS.map((m) => <button key={m.id} type="button" onClick={() => newPage(m)}><b>{m.title}</b><span>{m.desc}</span></button>)}
-                <button type="button" onClick={() => { setPlus(false); setPicker(true); }}><b>Diğer şablonlar</b><span>Bütçe, gezi, menü, takip… 22 hazır sayfa</span></button>
+                {[...BASICS, ...(MODULE_GROUPS.find(([g]) => g === 'Link listeleri')?.[1] ?? [])].map((m) => <button key={m.id} type="button" onClick={() => newPage(m)}><b>{m.title}</b><span>{m.desc}</span></button>)}
+                <button type="button" onClick={() => { setPlus(false); setPicker(true); }}><b>Diğer şablonlar</b><span>Bütçe, gezi, menü, takip… hazır sayfalar</span></button>
                 {!plusFolder && <button type="button" onClick={() => { setName(''); setPlus('folder'); }}><b>Klasör</b><span>Sayfaları altında toplamak için</span></button>}
                 {!plusFolder && <button type="button" onClick={() => { setName(''); setPlus('project'); }}><b>Proje</b><span>Pano, gün gün plan, bütçe</span></button>}
               </div>
