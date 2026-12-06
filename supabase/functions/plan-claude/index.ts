@@ -189,7 +189,7 @@ const CLASSIFY_SCHEMA = {
     project_id: { type: 'string', description: 'project_task ise proje kimliği, yoksa boş' },
     folder: { type: 'string', description: 'resource ise o dünyanın klasör adı, yoksa boş' },
     title: { type: 'string', description: 'Kısa, temiz başlık (en fazla 70 karakter)' },
-    when: { type: 'string', enum: ['date', 'week', 'someday', 'waiting'] },
+    when: { type: 'string', enum: ['date', 'week', 'waiting'] },
     date: { type: 'string', description: 'YYYY-MM-DD ya da boş' },
     time: { type: 'string', description: 'HH:MM ya da boş' },
     summary: { type: 'string', description: 'Link varsa 1-2 cümle özet, yoksa boş' },
@@ -221,7 +221,7 @@ async function classifyOne(ctx: Ctx, t: any) {
       if (hit) w = ctx.worlds.find((x) => x.id === hit.world_id) ?? w;
       // Dünyanın gelen kutusuna düşer; sonrasını Tankut yönlendirir.
       await admin.from('plan_tasks').update({
-        area: w.name, bucket: 'someday', w_inbox: true, needs_review: false, claude_at: new Date().toISOString(),
+        area: w.name, bucket: 'plan', scheduled_date: null, w_inbox: true, needs_review: false, claude_at: new Date().toISOString(),
         claude_title: 'Instagram – incelenecek', claude_note: 'Claude Instagram içeriğini okuyamıyor; sen bak.'
       }).eq('id', t.id).eq('user_id', ctx.uid);
       return { id: t.id, placed: 'Instagram' };
@@ -246,7 +246,7 @@ Açık projeler:
 ${projList}
 
 Karar kuralları:
-- kind=task: yapılacak bir iş. when=date ise tarih (ve söylendiyse saat) ver; "bugün", "yarın", "cuma", "15'inde" gibi ifadeleri bugüne göre gerçek tarihe çevir. "Sabah" denip saat verilmediyse 08:30, "öğlen" 12:30, "akşam" 19:00 yaz. "Hatırlat" diyen not mutlaka when=date olsun (gün söylenmediyse bugün). Tarih yoksa when=week (yakında yapılacak) ya da someday (bir gün, acelesi yok). Başkasından cevap/teslim bekleniyorsa when=waiting.
+- kind=task: yapılacak bir iş. when=date ise tarih (ve söylendiyse saat) ver; "bugün", "yarın", "cuma", "15'inde" gibi ifadeleri bugüne göre gerçek tarihe çevir. "Sabah" denip saat verilmediyse 08:30, "öğlen" 12:30, "akşam" 19:00 yaz. "Hatırlat" diyen not mutlaka when=date olsun (gün söylenmediyse bugün). Tarih yoksa when=week. Başkasından cevap/teslim bekleniyorsa when=waiting.
 - Uygulama Apple Anımsatıcılar gibi çalışır: yakalananların çoğu yapılacak iştir (kind=task). Emin değilsen task seç.
 - kind=resource: yalnızca açıkça yapılacak değil, saklanacak bilgi ise (tarif, fikir notu, bilgi, saklanacak link). Dünyanın Notlar bölümüne not olarak konur.
 - kind=project_task: açık projelerden birine ait iş; project_id ver.
@@ -292,7 +292,7 @@ Karar kuralları:
   } else {
     if (world) patch.area = world.name;
     if (r.when === 'date' && isDate(r.date)) Object.assign(patch, { bucket: 'plan', scheduled_date: r.date, time_of_day: isTime(r.time) ? r.time : reminderTime(text, r.date) });
-    else if (world && r.when === 'someday') patch.bucket = 'someday';
+    // Claude hiçbir zaman çekmeceye (someday) atmaz: Tankut göremiyor. Dünyası belli iş dünyanın listesinde bekler.
     else if (world && r.when === 'waiting') Object.assign(patch, { bucket: 'waiting', waiting_since: istDate() });
     else if (world) Object.assign(patch, { bucket: 'plan', scheduled_date: null });
   }
