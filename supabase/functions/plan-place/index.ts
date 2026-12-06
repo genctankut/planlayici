@@ -52,7 +52,7 @@ const SCHEMA = {
   type: 'object', additionalProperties: false, required: ['name', 'kind', 'location'],
   properties: {
     name: { type: 'string', description: 'Mekanın adı' },
-    kind: { type: 'string', description: 'Tek kelime/kısa tür: Kahvaltı, Kahve, Restoran, Meyhane, Balık, Tatlı, Bar, Fırın, Müze, Park, Plaj, Alışveriş, Otel, Manzara, Diğer' },
+    kind: { type: 'string', description: 'Tür ve mutfak/alt tür, "Ana · Alt" biçiminde: Restoran · Pizza, Restoran · Burger, Restoran · Kebap, Restoran · Sushi, Kahve · Üçüncü dalga, Tatlı · Dondurma, Bar · Kokteyl, Meyhane, Balık, Kahvaltı, Fırın, Müze, Park, Plaj, Alışveriş, Otel, Manzara. Alt türü bilmiyorsan yalnızca ana türü yaz.' },
     location: { type: 'string', description: 'Semt, şehir (ör. Moda, İstanbul). Bilinmiyorsa boş.' }
   }
 };
@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const res: any = await claude.beta.messages.create({
       model: MODEL, max_tokens: 1000,
-      system: 'Google Maps linkinden gelen bilgiyle mekanı tanımlıyorsun. Türkçe, kısa. Bilmediğin şeyi uydurma; konum için adres ya da koordinattan semt ve şehri çıkar.',
+      system: 'Google Maps linkinden gelen bilgiyle mekanı tanımlıyorsun. Türkçe, kısa. Türü mümkün olduğunca belirgin yaz: restoransa ne yemeği (pizza, burger, kebap, balık, sushi, ev yemeği...). Mekanın adından, sayfa açıklamasından ya da bu mekanı tanıyorsan bilgine dayanarak çıkar; emin değilsen alt türü boş bırak, uydurma. Konum için adres ya da koordinattan semt ve şehri çıkar.',
       messages: [{ role: 'user', content: `Link: ${r.final}\nAd: ${base.name || '-'}\nSayfa başlığı: ${r.title || '-'}\nAçıklama/adres: ${r.desc || '-'}\nKoordinat: ${p.coords || '-'}` }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default'

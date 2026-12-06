@@ -5,7 +5,7 @@ import { claude } from '../claude';
 // Yerler listesi: Google Maps linkini yapıştır; ad, tür ve konum dolar (Claude). Yanına not, gidildi tiki.
 export interface Place { id: string; url: string; name: string; kind: string; loc: string; note: string; done?: boolean; busy?: boolean }
 
-const KINDS = ['Kahvaltı', 'Kahve', 'Restoran', 'Meyhane', 'Balık', 'Tatlı', 'Bar', 'Fırın', 'Müze', 'Park', 'Plaj', 'Alışveriş', 'Otel', 'Manzara', 'Diğer'];
+const KINDS = ['Kahvaltı', 'Kahve', 'Restoran', 'Restoran · Pizza', 'Restoran · Burger', 'Restoran · Kebap', 'Restoran · Sushi', 'Restoran · Ev yemeği', 'Meyhane', 'Balık', 'Tatlı', 'Bar', 'Fırın', 'Müze', 'Park', 'Plaj', 'Alışveriş', 'Otel', 'Manzara', 'Diğer'];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const urlIn = (s: string) => s.match(/https?:\/\/\S+/)?.[0] ?? '';
 // Uzun Maps linkinde ad zaten yazar; Claude cevap verene kadar onu gösterir.
