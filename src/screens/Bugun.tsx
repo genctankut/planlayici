@@ -8,6 +8,7 @@ import { Notebook } from '../components/Notebook';
 import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
+import { FollowList, ModeButtons, ModeHint, QuickChip, useModeTap, type TapMode } from '../components/TaskModes';
 
 type Filter = 'all' | 'work' | 'life';
 
@@ -31,6 +32,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const [dest, setDest] = useState<'inbox' | 'today'>('inbox');
   const [toast, setToast] = useState<string | null>(null);
   const [mv, setMv] = useState<Task | null>(null);
+  const [mode, setMode] = useState<TapMode>(null);
+  const say = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 2000); };
+  const tap = useModeTap(mode, say);
 
   const list = todayList(tasks);
   const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
@@ -68,10 +72,11 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {r.time && (
           <span className="prow-tm mono">{r.time}{r.end && <small>{r.end}</small>}</span>
         )}
-        <button type="button" className="prow-x" onClick={() => t && onOpen(t)} disabled={!t} title={t && t.title !== r.title ? t.title : undefined}>
+        <button type="button" className="prow-x" onClick={() => t && !tap(t) && onOpen(t)} disabled={!t} title={t && t.title !== r.title ? t.title : undefined}>
           <b>{r.title}</b>
-          {t && (t.area || t.recurrence_id || (t.scheduled_date! < t0 && !t.done_at)) && (
+          {t && (t.area || t.quick || t.recurrence_id || (t.scheduled_date! < t0 && !t.done_at)) && (
             <span className="prow-meta">
+              <QuickChip t={t} />
               {t.area && <span className={'bchip ' + (isWork(t) ? 'bchip-work' : 'bchip-life')}>{t.area}</span>}
               {t.recurrence_id && <span className="bchip bchip-rout"><Icon name="repeat" size={11} /> rutin</span>}
               {t.scheduled_date! < t0 && !t.done_at && <span className="bchip bchip-late">gecikti</span>}
@@ -104,7 +109,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   };
 
   return (
-    <section className="screen ptoday">
+    <section className={'screen ptoday' + (mode ? ' is-moding' : '')}>
       <header className="ptoday-hd">
         <div>
           <h1 className="h1">{DAY_LONG[weekdayIndex(t0)]}</h1>
@@ -121,11 +126,15 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         </div>
       )}
 
-      {miss && (
-        <button type="button" className="balert" onClick={() => onOpen(miss)}>
-          <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
-        </button>
-      )}
+      <div className="bmodes-row">
+        {miss && (
+          <button type="button" className="balert" onClick={() => onOpen(miss)}>
+            <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
+          </button>
+        )}
+        <ModeButtons mode={mode} setMode={setMode} />
+      </div>
+      <ModeHint mode={mode} onDone={() => setMode(null)} />
 
       <div className="pseg" role="tablist">
         {([['all', 'Hepsi'], ['work', 'İş'], ['life', 'Diğer dünyalar']] as [Filter, string][]).map(([k, l]) => (
@@ -151,6 +160,8 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
       </div>
 
+      <FollowList />
+
       <div className="bnote-phone"><Notebook /></div>
 
       <h2 className="ph2">Sonraki günler</h2>
@@ -167,7 +178,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
       </div>
 
       <div className="plinks">
-        <button type="button" className="text-btn" onClick={onDrawer}>Inbox {inbox} · Bekler {waiting} <Icon name="right" size={14} /></button>
+        <button type="button" className="text-btn" onClick={onDrawer}>Inbox {inbox} · Takip {waiting} <Icon name="right" size={14} /></button>
       </div>
 
       <button type="button" className="pfab" aria-label="Yakala" onClick={() => setSheet(true)}><Icon name="plus" size={26} /></button>
