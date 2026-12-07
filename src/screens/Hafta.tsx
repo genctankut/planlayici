@@ -739,7 +739,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         </div>
 
         <div className="plower">
-          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint={classifying ? 'Claude yerleştiriyor…' : claudeOff ? `Güne ya da dünyaya sürükle. (${claudeOff} Gece ayıklanacak.)` : 'Güne ya da yukarıdaki bir dünyaya sürükle. Çift tıkla, metni düzelt.'} n={inbox.length}>
+          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint={classifying ? 'Claude yerleştiriyor…' : claudeOff ? `${wide ? 'Güne ya da dünyaya sürükle.' : 'Dokun, sonra gün ya da dünya seç.'} (${claudeOff} Gece ayıklanacak.)` : (wide ? 'Güne ya da soldaki bir dünyaya sürükle. Çift tıkla, metni düzelt.' : 'Dokun, sonra gün ya da dünya seç.')} n={inbox.length}>
             {inbox.length === 0 && <div className="pempty">Hepsi tamam</div>}
             {inbox.map((t) =>
               card(
@@ -831,7 +831,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
             )}
           </Panel>
 
-          <Panel id="panel:plan" title="Planlanacaklar" hint="Dünyalarda Plan'a attıkların. Güne sürükle (ya da dokun, sonra güne dokun)." n={toPlan.length}>
+          <Panel id="panel:plan" title="Planlanacaklar" hint={wide ? "Dünyalarda Plan'a attıkların. Güne sürükle (ya da dokun, sonra güne dokun)." : "Dünyalarda Plan'a attıkların. Dokun, sonra gün seç."} n={toPlan.length}>
             {toPlan.length === 0 && <div className="pempty">Plan'a atılmış iş yok</div>}
             {toPlan.map((t) =>
               card(
@@ -859,10 +859,35 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         <DragOverlay>{dragging ? <div className="pc pc-lifted"><span className="pc-title">{dragging.title}</span></div> : dragEv ? <div className={'pmeet pc-lifted' + (isVip(dragEv) ? ' is-vip' : '')}><span className="pc-time">{dragEv.all_day ? 'Gün' : hm(dragEv.starts_at)}</span><span className="ellipsis">{dragEv.title}</span></div> : null}</DragOverlay>
       </DndContext>
 
-      {picked && (
+      {picked && wide && (
         <div className="pickbar" role="status">
-          <span className="ellipsis">“{picked.title}” seçildi. {wide ? 'Şimdi bir güne, bölüme, bir kartın üstüne ya da soldaki dünyaya dokun.' : 'Şimdi bir bölüme ya da önüne gireceği karta dokun.'}</span>
+          <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne, bölüme, bir kartın üstüne ya da soldaki dünyaya dokun.</span>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
+        </div>
+      )}
+      {picked && !wide && (
+        // Telefon: seçili iş için gün ve dünya düğmeleri (sol menü yok, aşağıdaki panelden yukarı kaydırmak gerekmesin)
+        <div className="pickbar pickbar-m" role="dialog" aria-label="Seçili işi yerleştir">
+          <div className="pickbar-top">
+            <span className="ellipsis">“{picked.title}”</span>
+            <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
+          </div>
+          <span className="pickbar-l">Güne at</span>
+          <div className="pickbar-row">
+            {days.map((d, i) => (
+              <button key={d} type="button" className={'pickbar-day' + (d === t0 ? ' is-today' : '')} onClick={() => toDay(picked.id, d)}>
+                <b>{DAY_SHORT[i]}</b><small>{parse(d).getDate()}</small>
+              </button>
+            ))}
+            <button type="button" className="pickbar-day" onClick={() => toWeek(picked.id)}><b>Bir ara</b><small>bu hafta</small></button>
+          </div>
+          <span className="pickbar-l">Dünyaya at</span>
+          <div className="pickbar-row">
+            {worlds.map((w) => (
+              <button key={w.id} type="button" className="pickbar-w" onClick={() => toWorld(picked.id, w.name)}>{w.name}</button>
+            ))}
+          </div>
+          <span className="pickbar-hint">Ya da yukarıda bir bölüme / kartın önüne dokun.</span>
         </div>
       )}
       {toast && <div className="ptoast" role="status">{toast}</div>}

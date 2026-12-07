@@ -1093,3 +1093,21 @@ button:disabled { cursor: not-allowed; }
 .btask.is-dragging { cursor: grabbing; box-shadow: 0 8px 20px rgba(59, 42, 30, .18); opacity: .95; }
 .prow-mv { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
 .prow-mv:hover, .prow-mv:active { background: var(--sand); color: var(--text); }
+
+/* Telefon güncellemesi (7 Ara): görev penceresi içeriği sıkışmasın (başlık kutusu kesiliyordu) */
+.sheet > * { flex-shrink: 0; }
+/* Telefon Planla: seçili iş için gün + dünya düğmeleri */
+.pickbar-m { top: auto; bottom: calc(74px + env(safe-area-inset-bottom)); flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px 12px; }
+.pickbar-m .pickbar-top { display: flex; align-items: center; gap: 10px; }
+.pickbar-m .pickbar-top button { margin-left: auto; }
+.pickbar-l { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .7; font-weight: 600; }
+.pickbar-row { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+.pickbar-row::-webkit-scrollbar { display: none; }
+.pickbar-m .pickbar-day, .pickbar-m .pickbar-w { margin: 0; flex: none; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .08); color: var(--cream); font: inherit; }
+.pickbar-m .pickbar-day { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 48px; padding: 4px 8px; line-height: 1.15; }
+.pickbar-m .pickbar-day small { font-size: 12px; opacity: .8; }
+.pickbar-m .pickbar-day.is-today { background: var(--cream); color: var(--text); }
+.pickbar-m .pickbar-w { padding: 0 14px; font-size: 14px; }
+.pickbar-hint { font-size: 12px; opacity: .65; font-weight: 400; }
+/* Telefonda gün kartları içte ayrıca kaymasın: hepsi görünsün, sayfa kayar */
+@media (max-width: 760px) { .plan .pweek .pday { max-height: none; overflow: visible; } .plan .pweek .pday .pdrop { position: static; } }
