@@ -33,7 +33,7 @@ export function ModeHint({ mode, onDone }: { mode: TapMode; onDone: () => void }
   if (!mode) return null;
   return (
     <div className="bmode-hint" role="status">
-      <span>{mode === 'quick' ? 'Görevlere dokun: 5 dk işi olarak işaretlenir (tekrar dokununca kalkar).' : 'Göreve dokun: kapanır, Takip edilenler listesine geçer.'}</span>
+      <span>{mode === 'quick' ? 'Görevlere dokun: kutusu yeşil olur (tekrar dokununca kalkar).' : 'Göreve dokun: tiklenir, kutusu turuncu olur, Takip edilenler listesine de girer. Cevap gelince turuncu tike dokun: tamamen kapanır.'}</span>
       <button type="button" className="text-btn" onClick={onDone}>Bitti</button>
     </div>
   );
@@ -45,15 +45,19 @@ export function useModeTap(mode: TapMode, toast?: (s: string) => void) {
   return (t: Task): boolean => {
     if (!mode) return false;
     if (mode === 'quick') void update(t.id, { quick: !t.quick });
-    else if (!t.done_at) {
-      void update(t.id, { bucket: 'waiting', waiting_since: today(), time_of_day: null, day_part: null, day_order: null });
-      toast?.('Takip edilenlere alındı');
+    else if (t.bucket === 'waiting') {
+      void update(t.id, { bucket: 'plan', scheduled_date: t.scheduled_date || today(), waiting_since: null });
+      toast?.('Takipten çıkarıldı');
+    } else if (!t.done_at) {
+      void update(t.id, { bucket: 'waiting', waiting_since: today() });
+      toast?.('Takip ediliyor: turuncu kutu');
     }
     return true;
   };
 }
 
-export const QuickChip = ({ t }: { t: Task }) => (t.quick ? <span className="bchip bchip-quick">5 dk</span> : null);
+/** Görev kartına eklenecek sınıflar: 5 dk → yeşil çerçeve, takip → turuncu çerçeve (rozet yok, satır artmaz). */
+export const modeClass = (t: Task) => (t.bucket === 'waiting' && !t.done_at ? ' is-follow' : t.quick && !t.done_at ? ' is-quick' : '');
 
 // Takip edilenler: karşıdan cevap beklenen işler. Dokununca "Tamamen kapat" / "Geri aç".
 export function FollowList({ className }: { className?: string }) {
@@ -66,6 +70,7 @@ export function FollowList({ className }: { className?: string }) {
   return (
     <section className={'bfollow ' + (className || '')} aria-label="Takip edilenler">
       <h2 className="bpanel-h">Takip edilenler <span className="bpanel-n">{list.length}</span></h2>
+      <p className="muted small bfollow-tip">Cevap gelince işe dokun: Tamamen kapat ya da Geri aç.</p>
       {list.map((t) => (
         <div key={t.id} className={'bfollow-i' + (sel === t.id ? ' is-sel' : '')}>
           <button type="button" className="bfollow-x" onClick={() => setSel(sel === t.id ? null : t.id)} aria-expanded={sel === t.id}>

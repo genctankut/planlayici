@@ -18,8 +18,14 @@ export function sortTasks(list: Task[]): Task[] {
   );
 }
 
+// Takip edilen iş: payına düşeni yaptın, karşıdan cevap bekliyorsun (bucket 'waiting', kapanmamış).
+export const isFollow = (t: Task) => t.bucket === 'waiting' && !t.done_at;
+
 export function todayList(tasks: Task[]) {
-  return sortTasks(todayTasks(tasks));
+  // Bugün "Takip et" denen işler kendi yerinde kalır (tikli, turuncu çerçeve); sonraki günler yalnızca Takip edilenler listesinde.
+  const t0 = today();
+  const follow = tasks.filter((x) => x.bucket === 'waiting' && x.waiting_since === t0);
+  return sortTasks([...todayTasks(tasks), ...follow]);
 }
 
 // Sıradaki toplantı (bugün, henüz başlamamış ya da sürüyor)
@@ -42,7 +48,7 @@ export function untilText(mins: number): string {
 
 // Kaçırma: iş dışındaki dünyalardan, bugün saati gelecek (ya da geçmiş ama yapılmamış) ilk iş
 export function missAlert(tasks: Task[]): Task | null {
-  const list = todayList(tasks).filter((t) => !t.done_at && !isWork(t) && t.time_of_day);
+  const list = todayList(tasks).filter((t) => !t.done_at && !isFollow(t) && !isWork(t) && t.time_of_day);
   const n = nowHM();
   return list.find((t) => (t.time_of_day || '') >= n) || list[list.length - 1] || null;
 }
