@@ -211,6 +211,13 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   const moveTo = async (t: Task, to: string) => {
     setMoving(null);
     if (to === 'today') { await update(t.id, { ...done, bucket: 'plan', scheduled_date: today() }); return setToast(`${short(t)} → Bugün`); }
+    if (to.startsWith('dt:')) {
+      // dt:<gün>|<saat>: gün ve (varsa) saat birlikte; saat yoksa gün bugün
+      const [d, tm] = to.slice(3).split('|');
+      const day = d || today();
+      await update(t.id, { ...done, bucket: 'plan', scheduled_date: day, w_plan: false, ...(tm ? { time_of_day: tm } : {}) });
+      return setToast(`${short(t)} → ${day.slice(8, 10)}.${day.slice(5, 7)}${tm ? ' ' + tm : ''}`);
+    }
     if (to === 'plan') { await update(t.id, { ...done, bucket: 'plan', scheduled_date: null }); return setToast(`${short(t)} → Planla`); }
     if (to.startsWith('w:')) { const w = to.slice(2); await update(t.id, { ...done, area: w, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket }); return setToast(`${short(t)} → ${w}`); }
     if (to.startsWith('wp:')) { const w = to.slice(3); await update(t.id, { ...done, area: w, bucket: 'plan', scheduled_date: null, w_plan: true }); return setToast(`${short(t)} → ${w} · Plan`); }
@@ -258,6 +265,9 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   };
 
   const pick = (to: string) => moving && moveTo(moving, to);
+  const [mvDay, setMvDay] = useState('');
+  const [mvTime, setMvTime] = useState('');
+  useEffect(() => { setMvDay(moving?.scheduled_date || ''); setMvTime(moving?.time_of_day ? moving.time_of_day.slice(0, 5) : ''); }, [moving]);
 
   return (
     <section className="screen inbox">
@@ -303,6 +313,11 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
             <div className="itop">
               <button type="button" className="btn btn-ghost" onClick={() => pick('today')}><Icon name="sun" size={16} /> Bugün</button>
               <button type="button" className="btn btn-ghost" onClick={() => pick('plan')}><Icon name="week" size={16} /> Planla</button>
+            </div>
+            <div className="daytime">
+              <label className="daytime-c"><span className="label">Gün</span><input type="date" className="field" value={mvDay} onChange={(e) => setMvDay(e.target.value)} /></label>
+              <label className="daytime-c"><span className="label">Saat</span><input type="time" className="field" value={mvTime} onChange={(e) => setMvTime(e.target.value)} /></label>
+              <button type="button" className="btn btn-primary daytime-go" disabled={!mvDay && !mvTime} onClick={() => pick('dt:' + mvDay + '|' + mvTime)}>Ekle</button>
             </div>
             <p className="muted small">Dünyaya dokun ya da oka basıp klasör, sayfa seç.</p>
             <Tree worlds={worlds} data={data} tap onPick={pick} onGo={() => {}} counts={counts} />

@@ -496,7 +496,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
 
         {tab === 'gorev' && (
           <section className="wsec wlist">
-            <QuickAdd withDate placeholder="+ Yeni görev" onAdd={(t, d) => add({ title: t, bucket: 'plan', area: world.name, scheduled_date: d })} />
+            <QuickAdd withDate withTime placeholder="+ Yeni görev" onAdd={(t, d, tm) => add({ title: t, bucket: 'plan', area: world.name, scheduled_date: d || (tm ? today() : null), time_of_day: tm })} />
             {fresh.length > 0 && (<>
               <h4 className="wkh">Yeni gelenler <span>Claude buraya attı; dokun, düzenle ya da işaretle</span></h4>
               <div className="wrows">{rows(fresh, true)}</div>
@@ -562,7 +562,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                           </div>
                         </div></Drag>
                       ))}
-                      {pick === d && <QuickAdd placeholder="+ Görev" onAdd={(tt) => add({ title: tt, bucket: 'plan', area: world.name, scheduled_date: d })} />}
+                      {pick === d && <QuickAdd withTime placeholder="+ Görev" onAdd={(tt, _d, tm) => add({ title: tt, bucket: 'plan', area: world.name, scheduled_date: d, time_of_day: tm })} />}
                     </Drop>
                   ))}
                 </div>
@@ -590,7 +590,7 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
                     <h3 className="wbox-h">{dm(pick)}</h3>
                     <div className="wrows">{rows(onDay(pick))}</div>
                     {!onDay(pick).length && <p className="muted small">Bu güne iş yok.</p>}
-                    <QuickAdd placeholder="+ Bu güne görev" onAdd={(t) => add({ title: t, bucket: 'plan', area: world.name, scheduled_date: pick })} />
+                    <QuickAdd withTime placeholder="+ Bu güne görev" onAdd={(t, _d, tm) => add({ title: t, bucket: 'plan', area: world.name, scheduled_date: pick, time_of_day: tm })} />
                   </div>
                 )}
               </>

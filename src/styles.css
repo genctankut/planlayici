@@ -716,7 +716,8 @@ button:disabled { cursor: not-allowed; }
   .wmc-t { display: none; }
   .wmc:has(.wmc-t)::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--coffee); align-self: center; }
 }
-.wlist > .wquick { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.wlist > .wquick { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; }
+.wlist > .wquick .wquick-time { width: 104px; }
 .wlist > .wquick .wquick-date { width: 150px; }
 @media (max-width: 760px) { .wlist > .wquick .wquick-date { width: 120px; font-size: 13px; padding: 0 6px; } }
 .wlist > .wquick .baddrow-in { min-width: 0; }
@@ -1111,3 +1112,17 @@ button:disabled { cursor: not-allowed; }
 .pickbar-hint { font-size: 12px; opacity: .65; font-weight: 400; }
 /* Telefonda gün kartları içte ayrıca kaymasın: hepsi görünsün, sayfa kayar */
 @media (max-width: 760px) { .plan .pweek .pday { max-height: none; overflow: visible; } .plan .pweek .pday .pdrop { position: static; } }
+
+/* Gün + saat yan yana (görev penceresi, Inbox Taşı) */
+.daytime { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.daytime-c { display: flex; flex-direction: column; gap: 4px; flex: 1 1 130px; min-width: 0; }
+.daytime-c .field { width: 100%; min-width: 0; }
+.daytime-go { flex: none; min-height: 44px; }
+.wquick-time { width: 104px; }
+@media (max-width: 760px) { .wlist > .wquick .wquick-time { width: 92px; font-size: 13px; padding: 0 6px; } }
+/* Planla seçim çubuğunda saat */
+.pickbar-time { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; font-weight: 600; }
+.pickbar-time input { font: inherit; font-size: 15px; min-height: 36px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); color: var(--cream); padding: 2px 8px; color-scheme: dark; }
+.pickbar-tl { display: flex; align-items: center; gap: 10px; }
+.pickbar-tl .pickbar-time { margin-left: auto; }
+.pickbar-m .pickbar-tl .pickbar-clr { margin: 0; padding: 4px 8px; font-size: 12px; }

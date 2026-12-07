@@ -179,13 +179,15 @@ export function PageSheet({ page, folders, onSave, onDelete, onClose }: {
 }
 
 
-export function QuickAdd({ placeholder, onAdd, withDate }: { placeholder: string; onAdd: (t: string, d: string | null) => void; withDate?: boolean }) {
+export function QuickAdd({ placeholder, onAdd, withDate, withTime }: { placeholder: string; onAdd: (t: string, d: string | null, time: string | null) => void; withDate?: boolean; withTime?: boolean }) {
   const [v, setV] = useState('');
   const [d, setD] = useState('');
+  const [tm, setTm] = useState('');
   return (
-    <form className="wquick" onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; onAdd(v.trim(), d || null); setV(''); setD(''); }}>
+    <form className="wquick" onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; onAdd(v.trim(), d || null, tm || null); setV(''); setD(''); setTm(''); }}>
       <input className="baddrow-in" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
       {withDate && <input type="date" className="field wquick-date" value={d} onChange={(e) => setD(e.target.value)} aria-label="Tarih" />}
+      {withTime && <input type="time" className="field wquick-date wquick-time" value={tm} onChange={(e) => setTm(e.target.value)} aria-label="Saat" />}
       <button className="btn btn-ghost bbtn-sm" disabled={!v.trim()}>Ekle</button>
     </form>
   );

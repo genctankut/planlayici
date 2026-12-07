@@ -427,6 +427,13 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     say(`Gizlendi: ${e.title}`);
   };
   const [picked, setPicked] = useState<Pick>(null);
+  // Seçili işe gün seçerken saat de seçilebilir (pickbar'daki Saat kutusu)
+  const [pickTime, setPickTime] = useState('');
+  useEffect(() => {
+    const t = picked ? tasks.find((x) => x.id === picked.id) : null;
+    setPickTime(t?.time_of_day ? t.time_of_day.slice(0, 5) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked?.id]);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [changeId, setChangeId] = useState<string | null>(null);
@@ -478,12 +485,13 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
 
   const find = (id: string) => tasks.find((t) => t.id === id);
 
-  const toDay = (id: string, day: string) => {
+  // time verilirse işin saati de yazılır; saat Planla'daki bölümü ve Google Takvim'i belirler.
+  const toDay = (id: string, day: string, time?: string | null) => {
     const t = find(id);
     if (!t) return;
-    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false, day_part: null, day_order: null });
+    update(id, { bucket: 'plan', scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false, day_part: null, day_order: null, ...(time !== undefined ? { time_of_day: time } : {}) });
     setPicked(null);
-    say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]} gününe eklendi`);
+    say(`${DAY_LONG[(parse(day).getDay() + 6) % 7]}${time ? ' ' + time : ''} gününe eklendi`);
   };
   // Güne / bölüme yerleştir; targetId verilirse o kartın önüne (after: arkasına). Bölümdeki sıra 10, 20, 30… diye kaydedilir.
   const placeAt = (id: string, day: string, part: DayPart | null, targetId: string | null, after = false) => {
@@ -729,8 +737,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
                 onPickEv={pickEv}
                 onHideEv={hideEv}
                 picking={!!picked}
-                onTap={(day) => picked && toDay(picked.id, day)}
-                onTapPart={(day, part) => picked && placeAt(picked.id, day, part, null)}
+                onTap={(day) => picked && toDay(picked.id, day, pickTime || null)}
+                onTapPart={(day, part) => picked && (pickTime ? toDay(picked.id, day, pickTime) : placeAt(picked.id, day, part, null))}
                 render={(t) => card(t, 'day')}
                 wx={wx[d]}
               />
@@ -862,6 +870,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       {picked && wide && (
         <div className="pickbar" role="status">
           <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne, bölüme, bir kartın üstüne ya da soldaki dünyaya dokun.</span>
+          <label className="pickbar-time">Saat <input type="time" value={pickTime} onChange={(e) => setPickTime(e.target.value)} aria-label="Saat" /></label>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
         </div>
       )}
@@ -872,10 +881,14 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
             <span className="ellipsis">“{picked.title}”</span>
             <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
           </div>
-          <span className="pickbar-l">Güne at</span>
+          <div className="pickbar-tl">
+            <span className="pickbar-l">Güne at</span>
+            <label className="pickbar-time">Saat <input type="time" value={pickTime} onChange={(e) => setPickTime(e.target.value)} aria-label="Saat" /></label>
+            {pickTime && <button type="button" className="pickbar-clr" onClick={() => setPickTime('')}>Saatsiz</button>}
+          </div>
           <div className="pickbar-row">
             {days.map((d, i) => (
-              <button key={d} type="button" className={'pickbar-day' + (d === t0 ? ' is-today' : '')} onClick={() => toDay(picked.id, d)}>
+              <button key={d} type="button" className={'pickbar-day' + (d === t0 ? ' is-today' : '')} onClick={() => toDay(picked.id, d, pickTime || null)}>
                 <b>{DAY_SHORT[i]}</b><small>{parse(d).getDate()}</small>
               </button>
             ))}

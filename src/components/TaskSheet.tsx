@@ -120,25 +120,34 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           ))}
         </div>
 
-        {task.bucket === 'plan' && (
-          <label className="row-field">
-            <span className="label">Gün</span>
-            <input type="date" className="field" value={task.scheduled_date || ''} onChange={(e) => update(task.id, { scheduled_date: e.target.value || null, ...(e.target.value ? { w_plan: false } : {}) })} />
-          </label>
-        )}
-
         {!task.done_at && (
+          // Gün ve saat yan yana: gün seçilen her işe saat de verilebilir (saat Planla bölümünü ve takvimi belirler).
           <div className="row-field">
-            <label htmlFor="sheet-time" className="label">Saat{!task.scheduled_date ? ' (bugüne eklenir)' : ''}</label>
-            <div className="time-row">
-              <input id="sheet-time" type="time" className="field" value={time}
-                onChange={(e) => { setTime(e.target.value); if (/^\d{2}:\d{2}$/.test(e.target.value)) saveTime(e.target.value); }} />
-              {task.time_of_day && (
-                <button type="button" className="btn btn-ghost" onClick={() => { setTime(''); update(task.id, { time_of_day: null }); }}>
-                  Saati kaldır
-                </button>
+            <div className="daytime">
+              {task.bucket !== 'project' && (
+                <label className="daytime-c">
+                  <span className="label">Gün</span>
+                  <input type="date" className="field" value={task.scheduled_date || ''}
+                    onChange={(e) => {
+                      const v = e.target.value || null;
+                      update(task.id, v
+                        ? { scheduled_date: v, bucket: 'plan', w_plan: false, plan_week: null, w_inbox: false, needs_review: false }
+                        : { scheduled_date: null, time_of_day: null });
+                      if (!v) setTime('');
+                    }} />
+                </label>
               )}
+              <label className="daytime-c">
+                <span className="label">Saat{!task.scheduled_date ? ' (bugüne eklenir)' : ''}</span>
+                <input id="sheet-time" type="time" className="field" value={time}
+                  onChange={(e) => { setTime(e.target.value); if (/^\d{2}:\d{2}$/.test(e.target.value)) saveTime(e.target.value); }} />
+              </label>
             </div>
+            {task.time_of_day && (
+              <button type="button" className="text-btn" onClick={() => { setTime(''); update(task.id, { time_of_day: null }); }}>
+                Saati kaldır
+              </button>
+            )}
           </div>
         )}
 
