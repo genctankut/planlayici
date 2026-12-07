@@ -10,6 +10,7 @@ import type { Task, WorkEvent } from '../types';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
+import { FollowList, ModeButtons, ModeHint, QuickChip, useModeTap, type TapMode } from '../components/TaskModes';
 
 // İş bilgisayarında yanda açık duran Bugün masası:
 // üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
@@ -72,7 +73,7 @@ function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
   );
 }
 
-function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
+function BTask({ t, onOpen, tap }: { t: Task; onOpen: (t: Task) => void; tap: (t: Task) => boolean }) {
   const { toggleDone } = useStore();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: 'bt:' + t.id, data: { task: t } });
   const late = !t.done_at && t.scheduled_date! < today();
@@ -89,11 +90,12 @@ function BTask({ t, onOpen }: { t: Task; onOpen: (t: Task) => void }) {
       <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
         {t.done_at && <Icon name="check" size={14} />}
       </button>
-      <button type="button" className="btask-body" onClick={() => onOpen(t)} title={t.claude_title ? t.title : undefined}>
+      <button type="button" className="btask-body" onClick={() => !tap(t) && onOpen(t)} title={t.claude_title ? t.title : undefined}>
         <span className="btask-title">{label(t)}</span>
-        {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
+        {(t.time_of_day || t.quick || (t.area && !isWork(t)) || late || t.recurrence_id) && (
           <span className="btask-meta">
             {t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
+            <QuickChip t={t} />
             {t.area && !isWork(t) && <span className="bchip bchip-life">{t.area}</span>}
             {t.recurrence_id && <Icon name="repeat" size={12} label="Rutin" />}
             {late && <span className="bchip bchip-late">gecikti</span>}
@@ -167,6 +169,8 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   const [cap, setCap] = useState('');
   const [flash, setFlash] = useState(false);
   const capRef = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<TapMode>(null);
+  const tap = useModeTap(mode);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -190,7 +194,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   };
 
   return (
-    <div className="bdesk">
+    <div className={'bdesk' + (mode ? ' is-moding' : '')}>
       <header className="btop">
         <div className="bdate">
           <h1 className="h1">{longDate(t0)}</h1>
@@ -210,7 +214,9 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
             <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
           </button>
         )}
+        <ModeButtons mode={mode} setMode={setMode} />
       </header>
+      <ModeHint mode={mode} onDone={() => setMode(null)} />
 
       <form className="bcapture" onSubmit={capture} autoComplete="off">
         <input
@@ -237,13 +243,13 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
             <DropCol id="bcol:work">
               <h3 className="bcol-h"><i className="bsw bsw-work" /> İş</h3>
               {work.length === 0 && <p className="muted small">İş görevi yok.</p>}
-              {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
+              {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
               <AddRow work />
             </DropCol>
             <DropCol id="bcol:life">
               <h3 className="bcol-h"><i className="bsw bsw-life" /> Diğer dünyalar</h3>
               {life.length === 0 && <p className="muted small">Bugün başka dünyadan iş yok.</p>}
-              {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} />)}
+              {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
               <AddRow work={false} />
             </DropCol>
           </div>
@@ -251,6 +257,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
 
         <Notebook />
       </div>
+      <FollowList />
       {pick && <WorldPick task={pick} onlyLife onClose={() => setPick(null)} />}
 
       <section className="bdays" aria-label="Sonraki günler">

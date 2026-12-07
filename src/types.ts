@@ -31,6 +31,7 @@ export interface Task {
   w_plan?: boolean; // Dünya'da Plan'a atıldı, güne yerleşmeyi bekliyor
   day_part?: DayPart | null; // hafta içi bölüm (saat yoksa); saat varsa saat belirler
   day_order?: number | null; // gün içinde elle sıra
+  quick?: boolean; // "5 dk işi" işareti (Bugün)
 }
 
 export interface Project {
