@@ -5,10 +5,10 @@ import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { Notebook } from '../components/Notebook';
-import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
+import { dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
-import { FollowList, ModeButtons, ModeHint, QuickChip, useModeTap, type TapMode } from '../components/TaskModes';
+import { FollowList, ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 type Filter = 'all' | 'work' | 'life';
 
@@ -38,7 +38,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
 
   const list = todayList(tasks);
   const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
-  const open = list.filter((t) => !t.done_at).length;
+  const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
   const next = nextEvent(events);
   const miss = missAlert(tasks);
   const now = nowHM();
@@ -68,29 +68,28 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const row = (r: Row) => {
     const t = r.task;
     return (
-      <div key={r.key} className={'prow' + (r.meet ? ' is-meet' : '') + (t?.done_at ? ' is-done' : '') + (r.past ? ' is-past' : '')}>
+      <div key={r.key} className={'prow' + (r.meet ? ' is-meet' : '') + (t?.done_at ? ' is-done' : '') + (t ? modeClass(t) : '') + (r.past ? ' is-past' : '')}>
         {r.time && (
           <span className="prow-tm mono">{r.time}{r.end && <small>{r.end}</small>}</span>
         )}
         <button type="button" className="prow-x" onClick={() => t && !tap(t) && onOpen(t)} disabled={!t} title={t && t.title !== r.title ? t.title : undefined}>
           <b>{r.title}</b>
-          {t && (t.area || t.quick || t.recurrence_id || (t.scheduled_date! < t0 && !t.done_at)) && (
+          {t && (t.area || t.recurrence_id || (!!t.scheduled_date && t.scheduled_date < t0 && !t.done_at && !isFollow(t))) && (
             <span className="prow-meta">
-              <QuickChip t={t} />
               {t.area && <span className={'bchip ' + (isWork(t) ? 'bchip-work' : 'bchip-life')}>{t.area}</span>}
               {t.recurrence_id && <span className="bchip bchip-rout"><Icon name="repeat" size={11} /> rutin</span>}
-              {t.scheduled_date! < t0 && !t.done_at && <span className="bchip bchip-late">gecikti</span>}
+              {!!t.scheduled_date && t.scheduled_date < t0 && !t.done_at && !isFollow(t) && <span className="bchip bchip-late">gecikti</span>}
             </span>
           )}
         </button>
-        {t && !t.done_at && (
+        {t && !t.done_at && !isFollow(t) && (
           <button type="button" className="prow-mv" aria-label="Dünyasını değiştir (İş ↔ diğer)" title="Taşı: İş ↔ diğer dünya" onClick={() => setMv(t)}>
             <Icon name="swap" size={17} />
           </button>
         )}
         {t && (
-          <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
-            {t.done_at && <Icon name="check" size={14} />}
+          <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at || isFollow(t)} aria-label={t.done_at ? 'Geri al' : isFollow(t) ? 'Takip ediliyor: dokun, tamamen kapat' : 'Tamamlandı'} onClick={() => toggleDone(t)} title={isFollow(t) ? 'Takip ediliyor. Cevap gelince turuncu tike dokun: tamamen kapanır' : undefined}>
+            {(t.done_at || isFollow(t)) && <Icon name="check" size={14} />}
           </button>
         )}
       </div>
@@ -160,9 +159,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
       </div>
 
-      <FollowList />
-
       <div className="bnote-phone"><Notebook /></div>
+
+      <FollowList />
 
       <h2 className="ph2">Sonraki günler</h2>
       <div className="pdays">

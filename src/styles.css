@@ -1138,7 +1138,12 @@ button:disabled { cursor: not-allowed; }
 .bmode-hint .text-btn { flex: none; font-weight: 700; }
 .is-moding .btask-body, .is-moding .prow-x { cursor: copy; }
 .is-moding .btask, .is-moding .prow:not(.is-meet) { outline: 1px dashed var(--warm-line); outline-offset: -1px; }
-.bchip-quick { background: #E4EBDC; color: #4D6236; }
+/* 5 dk: yeşil çerçeve; Takip: turuncu çerçeve + turuncu tik, üstü çizilmez (rozet yok, satır artmaz) */
+.btask.is-quick, .prow.is-quick { border-color: #6E8F4E; box-shadow: inset 0 0 0 1px #6E8F4E; }
+.btask.is-follow, .prow.is-follow { border-color: #D9822B; box-shadow: inset 0 0 0 1px #D9822B; }
+.btask.is-follow .checkbox, .prow.is-follow .checkbox { background: #D9822B; border-color: #D9822B; color: #fff; }
+.bside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 1240px) { .bside { grid-column: 1 / -1; } }
 .bfollow { background: var(--cream); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
 .bfollow-i { border-radius: 10px; }
 .bfollow-i.is-sel { background: var(--paper); }

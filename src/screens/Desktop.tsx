@@ -5,12 +5,12 @@ import { WeatherChip } from '../components/WeatherChip';
 import { Notebook } from '../components/Notebook';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
-import { dayTitle, hm, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, todayList, untilText, WORK } from '../today';
+import { dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, todayList, untilText, WORK } from '../today';
 import type { Task, WorkEvent } from '../types';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
-import { FollowList, ModeButtons, ModeHint, QuickChip, useModeTap, type TapMode } from '../components/TaskModes';
+import { FollowList, ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 // İş bilgisayarında yanda açık duran Bugün masası:
 // üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
@@ -76,26 +76,26 @@ function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
 function BTask({ t, onOpen, tap }: { t: Task; onOpen: (t: Task) => void; tap: (t: Task) => boolean }) {
   const { toggleDone } = useStore();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: 'bt:' + t.id, data: { task: t } });
-  const late = !t.done_at && t.scheduled_date! < today();
-  const soon = !t.done_at && !isWork(t) && t.time_of_day && t.time_of_day.slice(0, 5) >= nowHM() && t.time_of_day.slice(0, 5) <= addMin(nowHM(), 120);
+  const fol = isFollow(t);
+  const late = !t.done_at && !fol && !!t.scheduled_date && t.scheduled_date < today();
+  const soon = !t.done_at && !fol && !isWork(t) && t.time_of_day && t.time_of_day.slice(0, 5) >= nowHM() && t.time_of_day.slice(0, 5) <= addMin(nowHM(), 120);
   return (
     <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
       title="Tutup öbür sütuna sürükleyerek İş ↔ diğer dünya değiştir"
-      className={'btask' + (t.done_at ? ' is-done' : '') + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '')}
+      className={'btask' + (t.done_at ? ' is-done' : '') + modeClass(t) + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '')}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 30, position: 'relative' } : undefined}
     >
-      <button type="button" className="checkbox" aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
-        {t.done_at && <Icon name="check" size={14} />}
+      <button type="button" className="checkbox" aria-pressed={!!t.done_at || fol} aria-label={t.done_at ? 'Geri al' : fol ? 'Takip ediliyor: dokun, tamamen kapat' : 'Tamamlandı'} onClick={() => toggleDone(t)} title={fol ? 'Takip ediliyor. Cevap gelince turuncu tike dokun: tamamen kapanır' : undefined}>
+        {(t.done_at || fol) && <Icon name="check" size={14} />}
       </button>
       <button type="button" className="btask-body" onClick={() => !tap(t) && onOpen(t)} title={t.claude_title ? t.title : undefined}>
         <span className="btask-title">{label(t)}</span>
-        {(t.time_of_day || t.quick || (t.area && !isWork(t)) || late || t.recurrence_id) && (
+        {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
           <span className="btask-meta">
             {t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
-            <QuickChip t={t} />
             {t.area && !isWork(t) && <span className="bchip bchip-life">{t.area}</span>}
             {t.recurrence_id && <Icon name="repeat" size={12} label="Rutin" />}
             {late && <span className="bchip bchip-late">gecikti</span>}
@@ -162,7 +162,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   const list = todayList(tasks);
   const work = list.filter(isWork);
   const life = list.filter((t) => !isWork(t));
-  const open = list.filter((t) => !t.done_at).length;
+  const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
   const next = nextEvent(events);
   const miss = missAlert(tasks);
   const days = nextDays(tasks, events, 3);
@@ -255,9 +255,11 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
           </div>
         </section>
 
-        <Notebook />
+        <div className="bside">
+          <Notebook />
+          <FollowList />
+        </div>
       </div>
-      <FollowList />
       {pick && <WorldPick task={pick} onlyLife onClose={() => setPick(null)} />}
 
       <section className="bdays" aria-label="Sonraki günler">
