@@ -728,6 +728,11 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       <header className="plan-top">
         <h1 className="h1">Haftalık Planlama</h1>
         <div className="row-gap">
+          {hiddenEvents.length > 0 && (
+            <button type="button" className="icon-btn phidden-top" aria-expanded={showHidden} aria-label={`Gizlenen toplantılar (${hiddenEvents.length})`} title={`Gizlenen toplantılar (${hiddenEvents.length})`} onClick={() => setShowHidden((v) => !v)}>
+              <Icon name="trash" size={15} /><small>{hiddenEvents.length}</small>
+            </button>
+          )}
           <ZoomCtl />
           <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setStart(addDays(start, -7))}><Icon name="left" /></button>
           <b className="plan-range">{range}</b>
@@ -762,7 +767,6 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       >
         <NewBox onAdd={addNew} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
-        {hiddenEvents.length > 0 && <div className="phidden-bar"><button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button></div>}
         {showHidden && hiddenEvents.length > 0 && (
           <div className="phidden">
             <div className="phidden-h"><b>Gizlenen toplantılar</b><button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setShowHidden(false)}>Kapat</button></div>
