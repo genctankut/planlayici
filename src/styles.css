@@ -1209,3 +1209,20 @@ button:disabled { cursor: not-allowed; }
 /* Küçükken başlıklar tek satır, sonu … */
 html[data-czs] .pday .pc-title, html[data-czs] .btask-title, html[data-czs] .prow-x b, html[data-czs] .pmeet-t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-meta .bchip { display: none; }
+
+/* Masaüstü: ana menü üstte sabit 5 tuş; sol taraf yalnızca ekranın listesi (Planla: Planlanacaklar, Dünya/Inbox: dünyalar) */
+.app-wide { flex-direction: column; }
+.gtop { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 16px; height: 60px; padding: 0 20px; background: var(--cream); border-bottom: 1px solid var(--line); }
+.gtop .brand { padding: 0; margin-right: 8px; }
+.gtop-nav { display: flex; align-items: center; gap: 4px; }
+.gtop .gnav-b { min-height: 40px; padding: 0 14px; gap: 8px; white-space: nowrap; }
+.gtop .gnav-n { margin-left: 4px; }
+.gtop .gnav-late { margin-left: 4px; }
+.gtop .gdrop { border-radius: 10px; }
+.gtop-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.gbody { display: flex; align-items: stretch; flex: 1; min-height: 0; }
+.gbody-m { display: contents; }
+.app-wide .gside { top: 60px; height: calc(100dvh - 60px); padding-top: 14px; }
+.gside-h { padding: 0 10px 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.gside .gslot { margin-left: 0; padding-left: 0; border-left: 0; }
+.gside-plan .gplan { margin-top: 0; padding-top: 0; border-top: 0; }

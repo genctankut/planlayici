@@ -46,10 +46,6 @@ function initialTab(): Tab {
   return h === 'cekmece' || TABS.some(([t]) => t === h) ? (h as Tab) : 'bugun';
 }
 
-function loadOpen(): Record<string, boolean> {
-  try { return JSON.parse(localStorage.getItem('menu-acik') || '') || {}; } catch { return { inbox: true, hafta: true, dunya: true }; }
-}
-
 // Bugün / Planla menüye bırakma yeri (Inbox'tan sürüklerken)
 function NavDrop({ id, on, children }: { id: string; on: boolean; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'to:' + id, disabled: !on });
@@ -58,10 +54,9 @@ function NavDrop({ id, on, children }: { id: string; on: boolean; children: Reac
 
 function Shell() {
   const wide = useWide();
-  const { tasks, worlds, error } = useStore();
+  const { tasks, error } = useStore();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState<Record<string, boolean>>(loadOpen);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [planSlot, setPlanSlot] = useState<HTMLElement | null>(null);
   const [dunyaKey, setDunyaKey] = useState(0);
@@ -78,19 +73,13 @@ function Shell() {
   useEffect(() => {
     history.replaceState(null, '', '#' + tab);
   }, [tab]);
-  useEffect(() => { try { localStorage.setItem('menu-acik', JSON.stringify(menuOpen)); } catch { /* yok */ } }, [menuOpen]);
 
   const goWorld = (w: World) => {
     try { localStorage.setItem('dunya-secili', w.id); } catch { /* yok */ }
     setDunyaKey((k) => k + 1);
     setTab('dunya');
   };
-  const go = (t: Tab, parent?: string) => {
-    setTab(t);
-    if (parent) setMenuOpen((m) => ({ ...m, [parent]: true }));
-  };
   const tree = tab === 'dunya' || tab === 'inbox';
-  const toggle = (k: string) => setMenuOpen((m) => ({ ...m, [k]: !m[k] }));
 
   const screen =
     tab === 'inbox' ? <Inbox onOpen={onOpen} onGoWorld={goWorld} /> :
@@ -100,59 +89,59 @@ function Shell() {
     tab === 'dunya' ? <Dunya key={dunyaKey} onOpen={onOpen} /> :
     wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onDrawer={() => setTab('cekmece')} />;
 
-  const head = (t: Tab, label: string, icon: string, kids: boolean, count?: number) => {
+  // Ana menü: üstte sabit 5 tuş (masaüstü). Sol taraf yalnızca ekranın kendi listesi için:
+  // Planla → Planlanacaklar / Bir gün / Claude önerileri; Dünya ve Inbox → dünya ağacı.
+  const head = (t: Tab, label: string, icon: string, extra?: ReactNode) => {
     const on = tab === t || (t === 'hafta' && tab === 'cekmece');
-    const opened = !!menuOpen[t];
     return (
       <div className={'gnav' + (on ? ' is-on' : '')}>
-        <button type="button" className="gnav-b" aria-current={on ? 'page' : undefined} onClick={() => { setTab(t); if (kids) setMenuOpen((m) => ({ ...m, [t]: true })); }}>
-          <Icon name={icon} size={18} /> <span>{label}</span>
-          {count ? <small className="gnav-n">{count}</small> : null}
+        <button type="button" className="gnav-b" aria-current={on ? 'page' : undefined} onClick={() => setTab(t)}>
+          <Icon name={icon} size={18} /> <span>{label}</span>{extra}
         </button>
-        {kids && (
-          <button type="button" className="gnav-arrow" aria-label={opened ? `${label} kapat` : `${label} aç`} aria-expanded={opened} onClick={() => toggle(t)}>
-            <Icon name={opened ? 'down' : 'right'} size={14} />
-          </button>
-        )}
       </div>
     );
   };
 
-  const side = (
-    <aside className={'gside' + (tab === 'hafta' ? ' gside-plan' : '')} aria-label="Ana menü">
+  const top = (
+    <header className="gtop" aria-label="Ana menü">
       <div className="brand">Planlayıcı</div>
-      {head('inbox', 'Inbox', 'capture', false, inbox.length)}
-      <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun', false)}</NavDrop>
-      <div className={'gnav' + (tab === 'gecikenler' ? ' is-on' : '')}>
-        <button type="button" className="gnav-b" aria-current={tab === 'gecikenler' ? 'page' : undefined} onClick={() => setTab('gecikenler')}>
-          <Icon name="flag" size={18} /> <span>Gecikenler</span>
-          {late > 0 && <span className="tab-badge gnav-late">{late}</span>}
-        </button>
-      </div>
-      <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week', false)}</NavDrop>
-      {head('dunya', 'Dünya', 'globe', tree)}
-      {/* Ana menü 5 sabit tuş; dünya ağacı yalnız Dünya ve Inbox ekranında (sürükle-bırak için) */}
-      {tree && menuOpen.dunya && <div className="gsub gslot" ref={setSlot} />}
-      {tab === 'hafta' && <div className="gplan" ref={setPlanSlot} />}
-      <div className="gside-foot">
+      <nav className="gtop-nav">
+        {head('inbox', 'Inbox', 'capture', inbox.length ? <small className="gnav-n">{inbox.length}</small> : null)}
+        <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun')}</NavDrop>
+        {head('gecikenler', 'Gecikenler', 'flag', late > 0 ? <span className="tab-badge gnav-late">{late}</span> : null)}
+        <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week')}</NavDrop>
+        {head('dunya', 'Dünya', 'globe')}
+      </nav>
+      <div className="gtop-end">
         <span className="mono muted small">{longDate(today()).toLocaleUpperCase('tr')}</span>
         <button type="button" className="icon-btn" aria-label="Çıkış yap" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} /></button>
       </div>
+    </header>
+  );
+
+  const hasSide = tree || tab === 'hafta';
+  const side = hasSide && (
+    <aside className={'gside' + (tab === 'hafta' ? ' gside-plan' : '')} aria-label={tab === 'hafta' ? 'Planlanacaklar' : 'Dünyalar'}>
+      {tree && <><div className="gside-h">Dünyalar</div><div className="gsub gslot" ref={setSlot} /></>}
+      {tab === 'hafta' && <div className="gplan" ref={setPlanSlot} />}
     </aside>
   );
 
   return (
-    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox') ? slot : null, planSlot: wide && tab === 'hafta' ? planSlot : null, drag }}>
+    <SideCtx.Provider value={{ wide, slot: wide && tree ? slot : null, planSlot: wide && tab === 'hafta' ? planSlot : null, drag }}>
       <DndContext sensors={sensors}
         onDragStart={(e) => drag.current.start?.(e)}
         onDragCancel={() => drag.current.cancel?.()}
         onDragEnd={(e) => drag.current.end?.(e)}>
         <div className={wide ? 'app app-wide' : 'app'}>
-          {wide && side}
-          <div className="gmain">
-            {error && <div className="banner" role="alert">Bir sorun oldu: {error}</div>}
-            <ClaudeKeyBox />
-            <main className={wide ? 'main-wide' : 'main'}>{screen}</main>
+          {wide && top}
+          <div className={wide ? 'gbody' : 'gbody-m'}>
+            {wide && side}
+            <div className="gmain">
+              {error && <div className="banner" role="alert">Bir sorun oldu: {error}</div>}
+              <ClaudeKeyBox />
+              <main className={wide ? 'main-wide' : 'main'}>{screen}</main>
+            </div>
           </div>
           {!wide && (
             <nav className="bottom-nav" aria-label="Ana menü">
