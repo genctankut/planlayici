@@ -1255,3 +1255,27 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
   .plan .pday .ppart-h { position: sticky; top: 0; z-index: 1; padding: 5px 0 3px; background: inherit; }
   .plan .pday .ppart.is-over { border-style: dashed; border-color: var(--clay); background: var(--warm-bg); }
 }
+
+/* Planla üst kısmı sıkı (takvime en çok yer): başlık satırı ince, aralar %20 dar, Yeni iş ve Bu hafta bir ara ince şeritler, farklı renkler */
+.plan { gap: 13px; }
+.plan .plan-top .h1 { font-size: 22px; }
+.plan .plan-top .row-gap { gap: 6px; }
+.plan .plan-top .icon-btn { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+.plan .plan-top .zoomctl button { height: 30px; }
+.plan .plan-top .pbtn-sm { padding-top: 5px; padding-bottom: 5px; }
+.phidden-top { position: relative; color: var(--muted); }
+.phidden-top small { position: absolute; top: -2px; right: -2px; font-size: 10px; font-weight: 700; background: var(--sand); border-radius: 999px; padding: 0 4px; color: var(--text); }
+.plan .pnewbox { padding: 6px 8px; border-radius: 12px; background: #EEF1E6; border-color: #D9DFC9; }
+.plan .pnewbox-add .field { padding: 6px 10px; font-size: 14px; }
+.plan .pnewbox-add .btn { padding-top: 4px; padding-bottom: 4px; }
+.plan .pweekstrip { min-height: 40px; padding: 4px 10px; border-radius: 12px; background: #EAF0F3; border-color: #C9D6DD; }
+.plan .pweekstrip-h { flex-direction: row; align-items: baseline; gap: 8px; }
+.plan .pweekstrip-list .pdrop { padding: 4px 12px; }
+.plan .pweekstrip-list .pc { padding-top: 4px; padding-bottom: 4px; }
+/* Sabah ve 17 sonrası sabit boy; kalan bütün yer İş'e */
+@media (min-width: 761px) {
+  .plan .pday .ppart-morning { flex: 0 0 118px; }
+  .plan .pday .ppart-work { flex: 1 1 0; }
+  .plan .pday .ppart-evening { flex: 0 0 178px; }
+}
+.app-wide .main-wide:has(.plan) { padding-top: 14px; padding-bottom: 14px; }
