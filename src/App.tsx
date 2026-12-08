@@ -19,13 +19,13 @@ import { longDate, today } from './dates';
 import type { Task, World } from './types';
 
 type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
-// Ana menü: Inbox · Bugün · Gecikenler · Planla · Dünya. Planla açıkken altta Planlanacaklar / Bir gün / Claude önerileri.
+// Ana menü: Inbox · Bugün · Planla · Dünya · Gecikenler (Planla ortada). Planla açıkken altta Planlanacaklar / Bir gün / Claude önerileri.
 const TABS: [Tab, string, string][] = [
   ['inbox', 'Inbox', 'capture'],
   ['bugun', 'Bugün', 'sun'],
-  ['gecikenler', 'Gecikenler', 'flag'],
   ['hafta', 'Planla', 'week'],
-  ['dunya', 'Dünya', 'globe']
+  ['dunya', 'Dünya', 'globe'],
+  ['gecikenler', 'Gecikenler', 'flag']
 ];
 
 function useWide() {
@@ -108,9 +108,9 @@ function Shell() {
       <nav className="gtop-nav">
         {head('inbox', 'Inbox', 'capture', inbox.length ? <small className="gnav-n">{inbox.length}</small> : null)}
         <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun')}</NavDrop>
-        {head('gecikenler', 'Gecikenler', 'flag', late > 0 ? <span className="tab-badge gnav-late">{late}</span> : null)}
         <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week')}</NavDrop>
         {head('dunya', 'Dünya', 'globe')}
+        {head('gecikenler', 'Gecikenler', 'flag', late > 0 ? <span className="tab-badge gnav-late">{late}</span> : null)}
       </nav>
       <div className="gtop-end">
         <span className="mono muted small">{longDate(today()).toLocaleUpperCase('tr')}</span>
