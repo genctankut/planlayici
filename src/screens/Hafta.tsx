@@ -451,6 +451,17 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     const col = box?.querySelector<HTMLElement>('.pday.is-today');
     if (box && col && box.scrollWidth > box.clientWidth) box.scrollLeft = col.offsetLeft - box.offsetLeft - 8;
   }, [start]);
+  // Gün sütunları ekranın altına kadar uzar: haftanın sayfadaki yerini ölç (üstteki kutular değişince de)
+  useEffect(() => {
+    const box = weekRef.current;
+    if (!box) return;
+    const set = () => box.style.setProperty('--wtop', Math.round(box.getBoundingClientRect().top + window.scrollY) + 'px');
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(document.body);
+    window.addEventListener('resize', set);
+    return () => { ro.disconnect(); window.removeEventListener('resize', set); };
+  }, []);
   const say = (m: string) => {
     setToast(m);
     window.clearTimeout(toastT.current);

@@ -1240,3 +1240,18 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .app-wide .pickbar { top: 52px; }
 .app-wide .pv-bar { top: 44px; }
 .app-wide .calendar-card { top: 60px; }
+
+/* Planla gün sütunu (masaüstü): ekranı dolduran sabit yükseklik; Sabah / İş / 17 sonrası ayrı kutular, hepsi aynı anda görünür.
+   İş en büyük bölüm. Kartlar küçülse de (−) gün boyu değişmez; her bölüm kendi içinde kayar. */
+@media (min-width: 761px) {
+  .plan .pweek .pday { height: max(440px, calc(100dvh - var(--wtop, 290px) - 16px)); max-height: none; min-height: 0; overflow: hidden; }
+  .plan .pweek .pday:not(:has(.ppart)) { overflow-y: auto; }
+  .plan .pday .ppart { min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: 0; padding: 0 6px 6px; background: color-mix(in srgb, #fff 40%, var(--cream)); border: 1px solid var(--line); }
+  .plan .pday .ppart + .ppart { margin-top: 0; }
+  .plan .pday .ppart + .ppart::before { display: none; }
+  .plan .pday .ppart-morning { flex: 1 1 0; }
+  .plan .pday .ppart-work { flex: 2.3 1 0; }
+  .plan .pday .ppart-evening { flex: 1.5 1 0; }
+  .plan .pday .ppart-h { position: sticky; top: 0; z-index: 1; padding: 5px 0 3px; background: inherit; }
+  .plan .pday .ppart.is-over { border-style: dashed; border-color: var(--clay); background: var(--warm-bg); }
+}
