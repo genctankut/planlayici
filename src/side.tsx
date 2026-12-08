@@ -12,9 +12,11 @@ export interface DragHandlers {
 export interface Side {
   wide: boolean;
   slot: HTMLElement | null;
+  /** Planla açıkken sol menüde Planlanacaklar / Bir gün / Claude önerileri yuvası */
+  planSlot: HTMLElement | null;
   drag: MutableRefObject<DragHandlers>;
 }
-export const SideCtx = createContext<Side>({ wide: false, slot: null, drag: { current: {} } });
+export const SideCtx = createContext<Side>({ wide: false, slot: null, planSlot: null, drag: { current: {} } });
 export const useSide = () => useContext(SideCtx);
 
 // Inbox: yeni atılan (sınıflandırılmamış) ya da Claude'un yerleştirip Tankut'un henüz onaylamadığı her şey.

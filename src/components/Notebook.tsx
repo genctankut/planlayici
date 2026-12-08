@@ -19,7 +19,8 @@ interface Note {
 const TODO_HINT = /\b(yarın|bugün|ara|al|gönder|yap|sor|hazırla|kontrol|bitir|öde|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|\d{1,2}[:.]\d{2})\b/i;
 
 // Bugünün günlük not defteri: İş / Kişisel, her satır tek dokunuşla Inbox'a atılır.
-export function Notebook() {
+export function Notebook({ day }: { day?: string } = {}) {
+  const d = day || today();
   const { add, tasks } = useStore();
   const [kind, setKind] = useState<'is' | 'kisisel'>('is');
   const [notes, setNotes] = useState<Note[]>([]);
@@ -27,10 +28,10 @@ export function Notebook() {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('plan_notes').select('*').eq('day', today()).order('created_at');
+    const { data, error } = await supabase.from('plan_notes').select('*').eq('day', d).order('created_at');
     if (error) setErr(error.message);
     else setNotes((data || []) as Note[]);
-  }, []);
+  }, [d]);
   useEffect(() => {
     load();
   }, [load]);
@@ -41,7 +42,7 @@ export function Notebook() {
     setText('');
     const { data, error } = await supabase
       .from('plan_notes')
-      .insert(lines.map((body) => ({ body, kind, day: today() })))
+      .insert(lines.map((body) => ({ body, kind, day: d })))
       .select();
     if (error) return setErr(error.message);
     setNotes((n) => [...n, ...((data || []) as Note[])]);
@@ -80,7 +81,7 @@ export function Notebook() {
       </div>
       {err && <p className="error">{err}</p>}
       <div className="bnotes">
-        {list.length === 0 && <p className="muted small">Bugün henüz not yok.</p>}
+        {list.length === 0 && <p className="muted small">{d === today() ? 'Bugün' : 'Bu gün'} henüz not yok.</p>}
         {doneCount > 0 && <p className="muted small">{list.length - doneCount} açık, {doneCount} tamamlandı</p>}
         {list.map((n) => {
           const done = !!n.done_at;

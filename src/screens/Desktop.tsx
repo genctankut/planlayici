@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { eventsOn, label, useStore } from '../store';
 import { longDate, today } from '../dates';
+import { DayNav } from '../components/DayNav';
 import { WeatherChip } from '../components/WeatherChip';
 import { Notebook } from '../components/Notebook';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
-import { dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, todayList, untilText, WORK } from '../today';
+import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, untilText, WORK } from '../today';
 import type { Task, WorkEvent } from '../types';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useSide } from '../side';
@@ -28,10 +29,10 @@ function useMinute() {
   }, []);
 }
 
-function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
+function Timeline({ events, tasks, isToday }: { events: WorkEvent[]; tasks: Task[]; isToday: boolean }) {
   const mins = (d: Date) => d.getHours() * 60 + d.getMinutes();
   const top = (m: number) => ((m - START_H * 60) / 60) * PX;
-  const nowM = mins(new Date());
+  const nowM = isToday ? mins(new Date()) : -1;
   const timed = tasks.filter((t) => t.time_of_day && !isWork(t));
   const allDay = events.filter((e) => e.all_day);
   return (
@@ -67,7 +68,7 @@ function Timeline({ events, tasks }: { events: WorkEvent[]; tasks: Task[] }) {
             </div>
           );
         })}
-        {nowM >= START_H * 60 && nowM <= END_H * 60 && <div className="btl-now" style={{ top: top(nowM) }} title={'Şimdi ' + nowHM()} />}
+        {isToday && nowM >= START_H * 60 && nowM <= END_H * 60 && <div className="btl-now" style={{ top: top(nowM) }} title={'Şimdi ' + nowHM()} />}
       </div>
     </>
   );
@@ -112,7 +113,7 @@ function addMin(hmS: string, n: number): string {
   return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 }
 
-function AddRow({ work }: { work: boolean }) {
+function AddRow({ work, day }: { work: boolean; day: string }) {
   const { add } = useStore();
   const [v, setV] = useState('');
   return (
@@ -123,7 +124,7 @@ function AddRow({ work }: { work: boolean }) {
         const t = buildTask(v, 'today');
         if (!t) return;
         setV('');
-        await add({ ...t, area: work ? WORK : null });
+        await add({ ...t, scheduled_date: day, area: work ? WORK : null });
       }}
     >
       <input className="baddrow-in" placeholder={work ? '+ İş görevi ekle' : '+ Kişisel görev ekle'} value={v} onChange={(e) => setV(e.target.value)} aria-label={work ? 'İş görevi ekle' : 'Kişisel görev ekle'} />
@@ -158,14 +159,17 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
     return () => { drag.current = {}; };
   }, [drag, move]);
   const t0 = today();
-  const todayEvents = eventsOn(events, t0);
-  const list = todayList(tasks);
+  // Gezilen gün (oklarla önceki/sonraki güne geçilir)
+  const [day, setDay] = useState(t0);
+  const isToday = day === t0;
+  const todayEvents = eventsOn(events, day);
+  const list = dayList(tasks, day);
   const work = list.filter(isWork);
   const life = list.filter((t) => !isWork(t));
   const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
-  const next = nextEvent(events);
-  const miss = missAlert(tasks);
-  const days = nextDays(tasks, events, 3);
+  const next = isToday ? nextEvent(events) : null;
+  const miss = isToday ? missAlert(tasks) : null;
+  const days = nextDays(tasks, events, 3, day);
   const [cap, setCap] = useState('');
   const [flash, setFlash] = useState(false);
   const capRef = useRef<HTMLInputElement>(null);
@@ -197,8 +201,10 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
     <div className={'bdesk' + (mode ? ' is-moding' : '')}>
       <header className="btop">
         <div className="bdate">
-          <h1 className="h1">{longDate(t0)}</h1>
-          <WeatherChip />
+          <DayNav day={day} setDay={setDay}>
+            <h1 className="h1">{isToday ? longDate(t0) : `${dayTitle(day)} · ${shortDay(day)}`}</h1>
+          </DayNav>
+          {isToday && <WeatherChip />}
         </div>
         {next && (
           <div className="bnext">
@@ -234,30 +240,30 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
         <section className="bpanel" aria-label="Bugünün takvimi">
           <h2 className="bpanel-h">Takvim <span className="bpanel-n">{todayEvents.length} toplantı</span></h2>
           <div className="blegend"><span><i className="bsw bsw-work" /> İş toplantıları</span><span><i className="bsw bsw-life" /> Dünyalar</span></div>
-          <Timeline events={todayEvents} tasks={list} />
+          <Timeline events={todayEvents} tasks={list} isToday={isToday} />
         </section>
 
         <section className="bpanel" aria-label="Bugünün görevleri">
-          <h2 className="bpanel-h">Bugün yapılacaklar <span className="bpanel-n">{open} açık</span></h2>
+          <h2 className="bpanel-h">{isToday ? 'Bugün' : dayTitle(day)} yapılacaklar <span className="bpanel-n">{open} açık</span></h2>
           <div className="bcols">
             <DropCol id="bcol:work">
               <h3 className="bcol-h"><i className="bsw bsw-work" /> İş</h3>
               {work.length === 0 && <p className="muted small">İş görevi yok.</p>}
               {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
-              <AddRow work />
+              <AddRow work day={day} />
             </DropCol>
             <DropCol id="bcol:life">
               <h3 className="bcol-h"><i className="bsw bsw-life" /> Diğer dünyalar</h3>
-              {life.length === 0 && <p className="muted small">Bugün başka dünyadan iş yok.</p>}
+              {life.length === 0 && <p className="muted small">{isToday ? 'Bugün' : 'Bu gün'} başka dünyadan iş yok.</p>}
               {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
-              <AddRow work={false} />
+              <AddRow work={false} day={day} />
             </DropCol>
           </div>
         </section>
 
         <div className="bside">
-          <Notebook />
-          <FollowList />
+          <Notebook day={day} />
+          {isToday && <FollowList />}
         </div>
       </div>
       {pick && <WorldPick task={pick} onlyLife onClose={() => setPick(null)} />}

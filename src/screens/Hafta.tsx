@@ -118,8 +118,8 @@ function Trash({ show }: { show: boolean }) {
   );
 }
 
-// Yeni iş kutusu: yaz, Enter. Eklenen iş burada durur; güne ya da "Bu hafta bir ara"ya sürüklenir.
-function NewBox({ tasks, onAdd, render }: { tasks: Task[]; onAdd: (title: string) => void; render: (t: Task) => React.ReactNode }) {
+// Yeni iş kutusu: yaz, Enter. Eklenen iş sol menüdeki Planlanacaklar listesine gider.
+function NewBox({ onAdd }: { onAdd: (title: string) => void }) {
   const [v, setV] = useState('');
   return (
     <div className="pnewbox">
@@ -127,12 +127,6 @@ function NewBox({ tasks, onAdd, render }: { tasks: Task[]; onAdd: (title: string
         <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="Yeni iş yaz, Enter ile ekle" aria-label="Yeni iş ekle" enterKeyHint="done" />
         <button type="submit" className="btn btn-primary pbtn-sm" disabled={!v.trim()}><Icon name="plus" size={15} /> Ekle</button>
       </form>
-      {tasks.length > 0 && (
-        <>
-          <span className="muted small">Güne ya da "Bu hafta bir ara"ya sürükle (ya da dokun, sonra hedefe dokun).</span>
-          <div className="pnewbox-list">{tasks.map(render)}</div>
-        </>
-      )}
     </div>
   );
 }
@@ -367,19 +361,30 @@ function SideWorld({ name, count, picking, onClick }: { name: string; count: num
   );
 }
 
-function Panel({ id, title, hint, n, action, children }: { id: string; title: string; hint: string; n: number; action?: React.ReactNode; children: React.ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id });
+// Planla yan bölümü (sol menüde, telefonda sayfanın altında): başlık + liste. Kapanabilir olanlar başlığa dokununca açılır.
+// Kapalıyken de başlığın üstüne iş bırakılabilir (ya da seçili işle başlığa dokunulur).
+function PlanSec({ id, title, n, open, onToggle, picking, onTap, grow, action, children }: {
+  id: string; title: string; n: number; open: boolean; onToggle?: () => void; picking?: boolean; onTap?: () => void; grow?: boolean; action?: React.ReactNode; children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id, disabled: !onTap });
+  const tapHead = () => (picking && onTap ? onTap() : onToggle?.());
   return (
-    <section ref={setNodeRef} className={'ppanel' + (isOver ? ' is-over' : '')}>
-      <h2 className="ppanel-h">{title}<span className="ppanel-n">{n}</span>{action}</h2>
-      <p className="ppanel-d">{hint}</p>
-      <div className="ppanel-list">{children}</div>
+    <section ref={setNodeRef} className={'psec' + (grow ? ' psec-grow' : '') + (open ? ' is-open' : '') + (isOver ? ' is-over' : '') + (picking && onTap ? ' is-pickable' : '')}>
+      <div className="psec-h">
+        <button type="button" className="psec-hb" aria-expanded={onToggle ? open : undefined} onClick={tapHead}>
+          {onToggle && <Icon name={open ? 'down' : 'right'} size={13} />}
+          <span>{title}</span>
+          <small className="psec-n">{n}</small>
+        </button>
+        {open && action}
+      </div>
+      {open && <div className="psec-list">{children}</div>}
     </section>
   );
 }
 
 export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWorld: (w: World) => void }) {
-  const { wide, slot } = useSide();
+  const { wide, slot, planSlot } = useSide();
   const { tasks, events, hiddenEvents, hideEvent, unhideEvent, worlds, update, add, claudeOff, classifying, settings } = useStore();
   const t0 = today();
   const thisWeek = mondayOf(t0);
@@ -436,7 +441,6 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   }, [picked?.id]);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [changeId, setChangeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastT = useRef<number>();
   // Telefonda hafta yatay kayar: açılışta bugünün sütununu göster.
@@ -466,13 +470,13 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
 
   const open = tasks.filter((t) => !t.done_at);
   const weekly = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && t.plan_week === start);
-  // Yeni iş kutusundan eklenip henüz yerleşmemiş olanlar
-  const fresh = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.area && !t.plan_week);
-  // Sol menüdeki Inbox sayısıyla aynı küme (side.tsx inInbox); emin olmadıkları ayrıca Onay bekleyenler'de.
-  const inbox = open.filter((t) => inInbox(t) && !t.needs_review);
-  const review = open.filter((t) => t.needs_review);
-  // Dünyalarda Plan'a atılmış, henüz güne yerleşmemiş işler (Dunya.tsx 'planned' ile aynı küme)
-  const toPlan = open.filter((t) => t.w_plan && !t.scheduled_date);
+  // Planlanacaklar: Plan'a atılmış (dünyadan, Inbox'tan ya da yeni iş kutusundan), henüz güne yerleşmemiş işler.
+  // Inbox'takiler ve Claude'un onay bekleyenleri burada değil, Inbox ekranında.
+  const toPlan = open.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !t.plan_week && !inInbox(t) && (t.w_plan || !t.area));
+  // Bir gün: bir ara planlanacaklar (someday). Sol menüde kapalı durur, dokununca açılır.
+  const someday = open.filter((t) => t.bucket === 'someday' && !t.project_id && !t.scheduled_date && !inInbox(t));
+  const [openSome, setOpenSome] = useState(false);
+  const [openClaude, setOpenClaude] = useState(false);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
   const weekEvents = days.map((d) => eventsOn(events, d));
   const suggested = (brief?.suggestions || [])
@@ -555,8 +559,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     say('Bu haftaya eklendi, gün belli değil');
   };
   const addNew = async (title: string) => {
-    const t = await add({ title, bucket: 'plan', scheduled_date: null });
-    if (t) say('Eklendi, şimdi güne ya da haftaya at');
+    const t = await add({ title, bucket: 'plan', scheduled_date: null, w_plan: true });
+    if (t) say('Planlanacaklara eklendi');
   };
   const toWorld = (id: string, w: string) => {
     const t = find(id);
@@ -576,9 +580,18 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
 
   const toPlanBox = (id: string) => {
     const t = find(id);
-    if (!t || (t.w_plan && !t.scheduled_date)) return;
-    update(id, { bucket: 'plan', scheduled_date: null, plan_week: null, w_plan: true, needs_review: false, w_inbox: false });
+    if (!t || (t.bucket === 'plan' && t.w_plan && !t.scheduled_date && !t.plan_week)) return setPicked(null);
+    update(id, { bucket: 'plan', scheduled_date: null, plan_week: null, w_plan: true, needs_review: false, w_inbox: false, day_part: null, day_order: null });
+    setPicked(null);
     say('Planlanacaklara eklendi');
+  };
+  // Bir gün (someday): saat/gün silinir; dünyasında da "Bir gün" altında görünür.
+  const toSomeday = (id: string) => {
+    const t = find(id);
+    if (!t || t.bucket === 'someday') return setPicked(null);
+    update(id, { bucket: 'someday', scheduled_date: null, time_of_day: null, plan_week: null, w_plan: false, needs_review: false, w_inbox: false, day_part: null, day_order: null });
+    setPicked(null);
+    say('Bir gün listesine atıldı');
   };
 
   const onDragEnd = (ev: DragEndEvent) => {
@@ -605,8 +618,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     }
     else if (over === 'week') toWeek(id);
     else if (over.startsWith('world:')) toWorld(id, over.slice(6));
-    else if (over === 'panel:inbox') toInbox(id);
     else if (over === 'panel:plan') toPlanBox(id);
+    else if (over === 'panel:someday') toSomeday(id);
   };
 
   const onPick = (t: Task) => {
@@ -654,22 +667,47 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     </Card>
   );
 
-  const worldChips = (t: Task) => (
-    <div className="pchips">
-      {worlds.map((w) => (
-        <button
-          key={w.id}
-          type="button"
-          className="pchip-btn"
-          onClick={() => {
-            update(t.id, { area: w.name, needs_review: false, w_inbox: false, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket });
-            setChangeId(null);
-            say(`${w.name} dünyasına taşındı`);
-          }}
-        >
-          {w.name}
-        </button>
-      ))}
+  // Planla yan bölümü: Planlanacaklar (aşağı kayar) · Bir gün (kapalı) · Claude önerileri (kapalı)
+  const planSide = (
+    <div className={wide ? 'pside-plan' : 'pside-plan pside-plan-m'}>
+      <PlanSec id="panel:plan" title="Planlanacaklar" n={toPlan.length} open grow picking={!!picked} onTap={() => picked && toPlanBox(picked.id)}>
+        {toPlan.length === 0 && <div className="pempty">{wide ? 'Planlanacak iş yok. Yukarıdan yeni iş yaz ya da bir kartı buraya sürükle.' : 'Planlanacak iş yok.'}</div>}
+        {toPlan.map((t) => card(t, 'mini', t.area ? <span className="pc-wd pc-wd-s">{t.area}</span> : undefined))}
+      </PlanSec>
+      <PlanSec id="panel:someday" title="Bir gün" n={someday.length} open={openSome} onToggle={() => setOpenSome((v) => !v)} picking={!!picked} onTap={() => picked && toSomeday(picked.id)}>
+        {someday.length === 0 && <div className="pempty">Boş. Bir ara yapılacakları buraya sürükle.</div>}
+        {someday.map((t) => card(t, 'mini', t.area ? <span className="pc-wd pc-wd-s">{t.area}</span> : undefined))}
+      </PlanSec>
+      <PlanSec id="sec:claude" title="Claude önerileri" n={suggested.length} open={openClaude} onToggle={() => setOpenClaude((v) => !v)}
+        action={suggested.length > 1 ? (
+              <button type="button" className="ppanel-act" onClick={() => { suggested.forEach((s) => update(s.task.id, { bucket: 'plan', scheduled_date: s.day, needs_review: false })); say(`${suggested.length} iş haftaya yerleşti`); }}>Hepsini yerleştir</button>
+            ) : undefined}>
+            {suggested.length === 0 && (
+              <div className="pempty">
+                {brief ? 'Önerilerin hepsi yerleşti' : (
+                  <button type="button" className="btn btn-ghost pbtn-sm" disabled={thinking || !!claudeOff || end < t0} onClick={askWeek}>
+                    <Icon name="spark" size={14} /> {thinking ? 'Claude düşünüyor…' : 'Claude önersin'}
+                  </button>
+                )}
+              </div>
+            )}
+            {suggested.map((s) =>
+              card(
+                s.task,
+                'card',
+                <>
+                  <div className="pmeta-row">
+                    <span className="pchip pchip-claude">{DAY_LONG[(parse(s.day).getDay() + 6) % 7]}</span>
+                    {s.task.area && <span className="pchip">{s.task.area}</span>}
+                  </div>
+                  <span className="pmeta">{s.reason}</span>
+                  <div className="pacts">
+                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => toDay(s.task.id, s.day)}><Icon name="check" size={14} /> Ekle</button>
+                  </div>
+                </>
+              )
+            )}
+      </PlanSec>
     </div>
   );
 
@@ -709,7 +747,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         onDragEnd={onDragEnd}
         onDragCancel={() => { setDropAt(null); setDragging(null); setDragEv(null); }}
       >
-        <NewBox tasks={fresh} onAdd={addNew} render={(t) => card(t, 'mini')} />
+        <NewBox onAdd={addNew} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
         {hiddenEvents.length > 0 && <div className="phidden-bar"><button type="button" className="text-btn phidden-btn" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}><Icon name="trash" size={13} /> Gizlenenler ({hiddenEvents.length})</button></div>}
         {showHidden && hiddenEvents.length > 0 && (
@@ -746,115 +784,9 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
           </div>
         </div>
 
-        <div className="plower">
-          <Panel id="panel:inbox" title="Inbox'ta bekleyenler" hint={classifying ? 'Claude yerleştiriyor…' : claudeOff ? `${wide ? 'Güne ya da dünyaya sürükle.' : 'Dokun, sonra gün ya da dünya seç.'} (${claudeOff} Gece ayıklanacak.)` : (wide ? 'Güne ya da soldaki bir dünyaya sürükle. Çift tıkla, metni düzelt.' : 'Dokun, sonra gün ya da dünya seç.')} n={inbox.length}>
-            {inbox.length === 0 && <div className="pempty">Hepsi tamam</div>}
-            {inbox.map((t) =>
-              card(
-                t,
-                'mini',
-                <>
-                  {t.w_inbox && t.area && (
-                    <div className="pfix">
-                      <span>Claude önerisi: {t.area}</span>
-                      <button type="button" onClick={() => { update(t.id, { w_inbox: false, needs_review: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area} onaylandı`); }}><Icon name="check" size={12} /> Doğru</button>
-                    </div>
-                  )}
-                  {t.claude_title && (
-                    <div className="pfix">
-                      <span>Claude: “{t.claude_title}”</span>
-                      <button type="button" onClick={() => update(t.id, { title: t.claude_title!, claude_title: null })}>Kullan</button>
-                    </div>
-                  )}
-                </>
-              )
-            )}
-          </Panel>
+        {!wide && planSide}
 
-          <Panel id="panel:review" title="Onay bekleyenler" hint="Claude yerleştirdi ama emin olamadı." n={review.length}>
-            {review.length === 0 && <div className="pempty">Onay bekleyen yok</div>}
-            {review.map((t) =>
-              card(
-                t,
-                'card',
-                <>
-                  <div className="pmeta-row">
-                    <span className="pchip pchip-claude">Claude: {t.area || 'dünya bulamadı'}{t.scheduled_date ? ' · ' + DAY_SHORT[(parse(t.scheduled_date).getDay() + 6) % 7] + ' ' + parse(t.scheduled_date).getDate() : t.bucket === 'someday' ? ' · çekmece' : ''}</span>
-                  </div>
-                  {t.claude_note && <span className="pmeta">{t.claude_note}</span>}
-                  {t.claude_title && (
-                    <div className="pfix">
-                      <span>Başlık: “{t.claude_title}”</span>
-                      <button type="button" onClick={() => update(t.id, { title: t.claude_title!, claude_title: null })}>Kullan</button>
-                    </div>
-                  )}
-                  {changeId === t.id ? (
-                    worldChips(t)
-                  ) : (
-                    <div className="pacts">
-                      <button type="button" className="btn btn-ghost pbtn-sm" disabled={!t.area} onClick={() => { update(t.id, { needs_review: false, w_inbox: false, ...(t.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); say(`${t.area || 'Yerleşim'} onaylandı`); }}>
-                        <Icon name="check" size={14} /> Doğru
-                      </button>
-                      <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => setChangeId(t.id)}>Değiştir</button>
-                    </div>
-                  )}
-                </>
-              )
-            )}
-          </Panel>
-
-          <Panel
-            id="panel:claude"
-            title="Claude önerileri"
-            hint="Dünyalardan bu haftaya uygun işler. Ekle'ye bas ya da güne sürükle."
-            n={suggested.length}
-            action={suggested.length > 1 ? (
-              <button type="button" className="ppanel-act" onClick={() => { suggested.forEach((s) => update(s.task.id, { bucket: 'plan', scheduled_date: s.day, needs_review: false })); say(`${suggested.length} iş haftaya yerleşti`); }}>Hepsini yerleştir</button>
-            ) : undefined}
-          >
-            {suggested.length === 0 && (
-              <div className="pempty">
-                {brief ? 'Önerilerin hepsi yerleşti' : (
-                  <button type="button" className="btn btn-ghost pbtn-sm" disabled={thinking || !!claudeOff || end < t0} onClick={askWeek}>
-                    <Icon name="spark" size={14} /> {thinking ? 'Claude düşünüyor…' : 'Claude önersin'}
-                  </button>
-                )}
-              </div>
-            )}
-            {suggested.map((s) =>
-              card(
-                s.task,
-                'card',
-                <>
-                  <div className="pmeta-row">
-                    <span className="pchip pchip-claude">{DAY_LONG[(parse(s.day).getDay() + 6) % 7]}</span>
-                    {s.task.area && <span className="pchip">{s.task.area}</span>}
-                  </div>
-                  <span className="pmeta">{s.reason}</span>
-                  <div className="pacts">
-                    <button type="button" className="btn btn-ghost pbtn-sm" onClick={() => toDay(s.task.id, s.day)}><Icon name="check" size={14} /> Ekle</button>
-                  </div>
-                </>
-              )
-            )}
-          </Panel>
-
-          <Panel id="panel:plan" title="Planlanacaklar" hint={wide ? "Dünyalarda Plan'a attıkların. Güne sürükle (ya da dokun, sonra güne dokun)." : "Dünyalarda Plan'a attıkların. Dokun, sonra gün seç."} n={toPlan.length}>
-            {toPlan.length === 0 && <div className="pempty">Plan'a atılmış iş yok</div>}
-            {toPlan.map((t) =>
-              card(
-                t,
-                'card',
-                t.area ? (
-                  <div className="pmeta-row">
-                    <span className="pchip">{t.area}</span>
-                  </div>
-                ) : undefined
-              )
-            )}
-          </Panel>
-        </div>
-
+        {wide && planSlot && createPortal(planSide, planSlot)}
         {wide && slot && createPortal(
           <div className="gsub pside">
             {worlds.map((w) => (
@@ -869,7 +801,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
 
       {picked && wide && (
         <div className="pickbar" role="status">
-          <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne, bölüme, bir kartın üstüne ya da soldaki dünyaya dokun.</span>
+          <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne, bölüme, bir kartın üstüne, soldaki dünyaya ya da Planlanacaklar / Bir gün başlığına dokun.</span>
           <label className="pickbar-time">Saat <input type="time" value={pickTime} onChange={(e) => setPickTime(e.target.value)} aria-label="Saat" /></label>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
         </div>
@@ -893,6 +825,8 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
               </button>
             ))}
             <button type="button" className="pickbar-day" onClick={() => toWeek(picked.id)}><b>Bir ara</b><small>bu hafta</small></button>
+            <button type="button" className="pickbar-day" onClick={() => toPlanBox(picked.id)}><b>Planla</b><small>sonra</small></button>
+            <button type="button" className="pickbar-day" onClick={() => toSomeday(picked.id)}><b>Bir gün</b><small>belli değil</small></button>
           </div>
           <span className="pickbar-l">Dünyaya at</span>
           <div className="pickbar-row">
