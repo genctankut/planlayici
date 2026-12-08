@@ -218,7 +218,7 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       await update(t.id, { ...done, bucket: 'plan', scheduled_date: day, w_plan: false, ...(tm ? { time_of_day: tm } : {}) });
       return setToast(`${short(t)} → ${day.slice(8, 10)}.${day.slice(5, 7)}${tm ? ' ' + tm : ''}`);
     }
-    if (to === 'plan') { await update(t.id, { ...done, bucket: 'plan', scheduled_date: null }); return setToast(`${short(t)} → Planla`); }
+    if (to === 'plan') { await update(t.id, { ...done, bucket: 'plan', scheduled_date: null, plan_week: null, w_plan: true }); return setToast(`${short(t)} → Planla`); }
     if (to.startsWith('w:')) { const w = to.slice(2); await update(t.id, { ...done, area: w, bucket: t.bucket === 'inbox' ? 'plan' : t.bucket }); return setToast(`${short(t)} → ${w}`); }
     if (to.startsWith('wp:')) { const w = to.slice(3); await update(t.id, { ...done, area: w, bucket: 'plan', scheduled_date: null, w_plan: true }); return setToast(`${short(t)} → ${w} · Plan`); }
     if (to.startsWith('pr:')) {

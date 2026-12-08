@@ -97,7 +97,7 @@ export function Proje({ world, project, onOpen, onChange, onBack }: { world: Wor
     const { error } = await supabase.from('plan_projects').update(patch).eq('id', project.id);
     if (error) setErr(error.message);
   };
-  const toWeek = (t: Task) => update(t.id, { bucket: 'plan', scheduled_date: null, area: world.name });
+  const toWeek = (t: Task) => update(t.id, { bucket: 'plan', scheduled_date: null, area: world.name, w_plan: true });
   const move = (t: Task, to: 'todo' | 'doing' | 'done') => {
     if (to === 'done') update(t.id, { done_at: new Date().toISOString() });
     else update(t.id, { done_at: null, project_stage: to });
