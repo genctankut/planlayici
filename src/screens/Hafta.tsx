@@ -27,6 +27,7 @@ import { inInbox, useSide } from '../side';
 import { addDays, DAY_LONG, DAY_SHORT, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
 import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weather';
 import { Icon } from '../components/Icon';
+import { ZoomCtl } from '../components/Zoom';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
 import type { DayPart, Task, WorkEvent, World } from '../types';
 
@@ -716,6 +717,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       <header className="plan-top">
         <h1 className="h1">Haftalık Planlama</h1>
         <div className="row-gap">
+          <ZoomCtl />
           <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setStart(addDays(start, -7))}><Icon name="left" /></button>
           <b className="plan-range">{range}</b>
           <button type="button" className="icon-btn" aria-label="Sonraki hafta" onClick={() => setStart(addDays(start, 7))}><Icon name="right" /></button>

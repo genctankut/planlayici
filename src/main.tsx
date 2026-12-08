@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { registerSW } from 'virtual:pwa-register';
 import './styles.css';
+import { initZoom } from './components/Zoom';
+
+initZoom();
 
 // Yeni sürüm yayınlanınca telefondaki kayıtlı uygulama kendini yenilesin (eski sürümde takılı kalmasın).
 registerSW({

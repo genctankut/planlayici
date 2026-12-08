@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { eventsOn, label, useStore } from '../store';
 import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { DayNav } from '../components/DayNav';
+import { ZoomCtl } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
@@ -121,7 +122,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         </div>
         {isToday && <WeatherChip />}
       </header>
-      <DayNav day={day} setDay={setDay} />
+      <div className="ptoday-nav"><DayNav day={day} setDay={setDay} /><ZoomCtl /></div>
 
       {next && (
         <div className="pnow">

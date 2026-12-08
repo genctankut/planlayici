@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { eventsOn, label, useStore } from '../store';
 import { longDate, today } from '../dates';
 import { DayNav } from '../components/DayNav';
+import { ZoomCtl } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
 import { Notebook } from '../components/Notebook';
 import { Icon } from '../components/Icon';
@@ -221,6 +222,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
           </button>
         )}
         <ModeButtons mode={mode} setMode={setMode} />
+        <ZoomCtl />
       </header>
       <ModeHint mode={mode} onDone={() => setMode(null)} />
 
