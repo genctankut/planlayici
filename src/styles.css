@@ -1274,8 +1274,10 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .plan .pweekstrip-list .pc { padding-top: 4px; padding-bottom: 4px; }
 /* Sabah ve 17 sonrası sabit boy; kalan bütün yer İş'e */
 @media (min-width: 761px) {
-  .plan .pday .ppart-morning { flex: 0 0 118px; }
+  /* Sabah ≈ 1 kart, 17 sonrası ≈ 2 kart (kart boyuyla birlikte), geri kalan her şey İş */
+  .plan .pday .ppart-morning { flex: 0 0 calc(30px + 36px * var(--cz)); }
   .plan .pday .ppart-work { flex: 1 1 0; }
-  .plan .pday .ppart-evening { flex: 0 0 178px; }
+  .plan .pday .ppart-evening { flex: 0 0 calc(32px + 70px * var(--cz)); }
+  .plan .pday .ppart-morning .ppart-empty, .plan .pday .ppart-evening .ppart-empty { padding: 2px; }
 }
 .app-wide .main-wide:has(.plan) { padding-top: 14px; padding-bottom: 14px; }
