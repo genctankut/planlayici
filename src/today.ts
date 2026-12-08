@@ -28,6 +28,12 @@ export function todayList(tasks: Task[]) {
   return sortTasks([...todayTasks(tasks), ...follow]);
 }
 
+// Bugün ekranında gezilen gün: bugünse gecikenler + takip edilenler dahil; başka günse yalnızca o güne planlananlar.
+export function dayList(tasks: Task[], day: string) {
+  if (day === today()) return todayList(tasks);
+  return sortTasks(tasks.filter((x) => x.bucket === 'plan' && x.scheduled_date === day));
+}
+
 // Sıradaki toplantı (bugün, henüz başlamamış ya da sürüyor)
 export function nextEvent(events: WorkEvent[]): { ev: WorkEvent; mins: number; live: boolean } | null {
   const now = Date.now();
@@ -55,7 +61,9 @@ export function missAlert(tasks: Task[]): Task | null {
 
 export function dayTitle(d: string): string {
   const t = today();
+  if (d === t) return 'Bugün';
   if (d === addDays(t, 1)) return 'Yarın';
+  if (d === addDays(t, -1)) return 'Dün';
   return DAY_LONG[weekdayIndex(d)];
 }
 
@@ -68,8 +76,8 @@ export interface DayItem {
 }
 
 // Sonraki günler: toplantılar + planlı işler, saate göre
-export function nextDays(tasks: Task[], events: WorkEvent[], count = 3): { day: string; items: DayItem[] }[] {
-  const t = today();
+export function nextDays(tasks: Task[], events: WorkEvent[], count = 3, from = today()): { day: string; items: DayItem[] }[] {
+  const t = from;
   return Array.from({ length: count }, (_, i) => {
     const day = addDays(t, i + 1);
     const items: DayItem[] = [

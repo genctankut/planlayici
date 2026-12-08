@@ -19,7 +19,7 @@ import { longDate, today } from './dates';
 import type { Task, World } from './types';
 
 type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
-// Ana menü: Inbox · Bugün · Planla · Dünya (Planla'nın alt menüsü yok)
+// Ana menü: Inbox · Bugün · Gecikenler · Planla · Dünya. Planla açıkken altta Planlanacaklar / Bir gün / Claude önerileri.
 const TABS: [Tab, string, string][] = [
   ['inbox', 'Inbox', 'capture'],
   ['bugun', 'Bugün', 'sun'],
@@ -63,6 +63,7 @@ function Shell() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<Record<string, boolean>>(loadOpen);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [planSlot, setPlanSlot] = useState<HTMLElement | null>(null);
   const [dunyaKey, setDunyaKey] = useState(0);
   const drag = useRef<DragHandlers>({});
   const open = tasks.find((t) => t.id === openId) || null;
@@ -122,7 +123,7 @@ function Shell() {
   );
 
   const side = (
-    <aside className="gside" aria-label="Ana menü">
+    <aside className={'gside' + (tab === 'hafta' ? ' gside-plan' : '')} aria-label="Ana menü">
       <div className="brand">Planlayıcı</div>
       {head('inbox', 'Inbox', 'capture', false, inbox.length)}
       <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun', false)}</NavDrop>
@@ -139,6 +140,7 @@ function Shell() {
           ? <div className="gsub gslot" ref={setSlot} />
           : <div className="gsub">{worlds.map((w) => <span key={w.id}>{sub(w.name, false, () => goWorld(w))}</span>)}</div>
       )}
+      {tab === 'hafta' && <div className="gplan" ref={setPlanSlot} />}
       <div className="gside-foot">
         <span className="mono muted small">{longDate(today()).toLocaleUpperCase('tr')}</span>
         <button type="button" className="icon-btn" aria-label="Çıkış yap" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} /></button>
@@ -147,7 +149,7 @@ function Shell() {
   );
 
   return (
-    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox' || tab === 'hafta') ? slot : null, drag }}>
+    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox' || tab === 'hafta') ? slot : null, planSlot: wide && tab === 'hafta' ? planSlot : null, drag }}>
       <DndContext sensors={sensors}
         onDragStart={(e) => drag.current.start?.(e)}
         onDragCancel={() => drag.current.cancel?.()}

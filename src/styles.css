@@ -1154,3 +1154,55 @@ button:disabled { cursor: not-allowed; }
 .ptoday .bmodes-row .balert { flex: 1 1 200px; }
 .ptoday .bmodes { flex: 1 0 auto; }
 .ptoday .bmode { flex: 1; justify-content: center; }
+
+/* Bugün: gün değiştir (önceki / sonraki gün) */
+.daynav { display: inline-flex; align-items: center; gap: 2px; }
+.bdate .daynav { align-self: center; }
+.ptoday .daynav { margin: 6px 0 2px -8px; }
+.daynav-back { margin-left: 6px; font-weight: 600; }
+
+/* Planla: sol menüde Planlanacaklar (aşağı kayar) · Bir gün (kapalı) · Claude önerileri (kapalı) */
+.gplan { flex: 1 1 auto; min-height: 280px; display: flex; flex-direction: column; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pside-plan { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.psec { display: flex; flex-direction: column; min-height: 0; border: 1.5px dashed transparent; border-radius: 12px; transition: background .12s, border-color .12s; }
+.psec-grow { flex: 1 1 auto; }
+.psec.is-pickable { border-color: var(--line-2); }
+.psec.is-over { border-style: solid; border-color: var(--coffee); background: var(--ochre-bg); }
+.psec-h { display: flex; align-items: center; gap: 6px; }
+.psec-hb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 8px; border: 0; background: transparent; border-radius: 10px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; text-align: left; }
+.psec-hb:hover { background: var(--sand); color: var(--text); }
+.psec-n { margin-left: auto; letter-spacing: 0; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--text); }
+.psec-h .ppanel-act { margin: 0 4px 0 0; }
+.psec-list { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px 8px; overflow-y: auto; }
+.psec-grow .psec-list { flex: 1; min-height: 0; }
+.psec:not(.psec-grow) { flex: none; }
+.psec:not(.psec-grow) .psec-list { max-height: 38vh; }
+.psec .pempty { font-size: 12.5px; color: var(--faded); padding: 4px 6px; }
+.pc-wd-s { display: block; margin: 2px 0 0; font-size: 11px; color: var(--faded); }
+/* Planla açıkken dünyalar küçük düğmeler (ana tuşlar ve Planlanacaklar yukarıda kalsın) */
+.gside-plan .brand { padding-bottom: 8px; }
+.gside-plan .gslot .pside { flex-direction: row; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.gside-plan .pside-w { width: auto; min-height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; }
+.gside-plan .pside-w small { margin-left: 4px; }
+/* Telefon: aynı bölümler sayfanın altında */
+.pside-plan-m { margin-top: 16px; gap: 10px; }
+.pside-plan-m .psec { background: var(--cream); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+.pside-plan-m .psec.is-pickable { border-style: dashed; border-color: var(--line-2); }
+.pside-plan-m .psec-grow .psec-list { max-height: 60vh; }
+.bdate .daynav { gap: 4px; }
+.bdate .daynav .h1 { margin: 0 4px; }
+
+/* Kart boyutu (− / +): takvim kartları büyür/küçülür */
+:root { --cz: 1; }
+.pday .pc, .pmeet, .pwork, .pmeet-row, .btask, .bday-i, .prow, .pday3-i { zoom: var(--cz); }
+.zoomctl { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden; flex: none; }
+.zoomctl button { min-width: 34px; height: 34px; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 600; line-height: 1; }
+.zoomctl button:hover:not(:disabled) { background: var(--sand); }
+.zoomctl button:disabled { opacity: .35; }
+.zoomctl .zoomctl-v { min-width: 50px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+@media (pointer: coarse) { .zoomctl button { min-width: 44px; height: 44px; } }
+.ptoday-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ptoday .ptoday-nav .daynav { margin: 6px 0 2px -8px; }
+/* Büyütünce gün sütunları da genişler (gerekirse yana kayar) */
+.pweek { grid-template-columns: repeat(7, minmax(calc(140px * var(--cz)), 1fr)); min-width: calc(1020px * var(--cz)); }
+@media (max-width: 760px) { .pweek { grid-template-columns: repeat(7, calc(160px * var(--cz))); min-width: 0; } }

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { eventsOn, label, useStore } from '../store';
 import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
+import { DayNav } from '../components/DayNav';
+import { ZoomCtl } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { Notebook } from '../components/Notebook';
-import { dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, todayList, untilText } from '../today';
+import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, untilText } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
 import { FollowList, ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
@@ -26,6 +28,9 @@ interface Row {
 export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawer: () => void }) {
   const { tasks, events, loading, toggleDone, add } = useStore();
   const t0 = today();
+  // Gezilen gün (oklarla önceki/sonraki güne geçilir)
+  const [day, setDay] = useState(t0);
+  const isToday = day === t0;
   const [f, setF] = useState<Filter>('all');
   const [sheet, setSheet] = useState(false);
   const [cap, setCap] = useState('');
@@ -36,17 +41,17 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const say = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 2000); };
   const tap = useModeTap(mode, say);
 
-  const list = todayList(tasks);
+  const list = dayList(tasks, day);
   const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
   const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
-  const next = nextEvent(events);
-  const miss = missAlert(tasks);
+  const next = isToday ? nextEvent(events) : null;
+  const miss = isToday ? missAlert(tasks) : null;
   const now = nowHM();
   const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at).length;
   const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).length;
 
   const flow: Row[] = [
-    ...eventsOn(events, t0)
+    ...eventsOn(events, day)
       .filter(() => keep(true))
       .map((e) => ({
         key: e.id,
@@ -61,9 +66,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
     .filter((r) => r.time)
     .sort((a, b) => a.time!.localeCompare(b.time!));
   const loose = list.filter((t) => !t.time_of_day && keep(isWork(t)));
-  const nowIdx = flow.findIndex((r) => r.time! > now);
+  const nowIdx = isToday ? flow.findIndex((r) => r.time! > now) : -1;
 
-  const d = parse(t0);
+  const d = parse(day);
 
   const row = (r: Row) => {
     const t = r.task;
@@ -102,8 +107,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
     if (!t) return;
     setCap('');
     setSheet(false);
-    await add(t);
-    setToast(t.bucket === 'inbox' ? "Inbox'a gitti" : t.scheduled_date === t0 ? 'Bugüne eklendi' : 'Kaydedildi');
+    const toDay = dest === 'today' && t.scheduled_date === t0 && !isToday;
+    await add(toDay ? { ...t, scheduled_date: day } : t);
+    setToast(t.bucket === 'inbox' ? "Inbox'a gitti" : toDay ? 'O güne eklendi' : t.scheduled_date === t0 ? 'Bugüne eklendi' : 'Kaydedildi');
     window.setTimeout(() => setToast(null), 2000);
   };
 
@@ -111,11 +117,12 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
     <section className={'screen ptoday' + (mode ? ' is-moding' : '')}>
       <header className="ptoday-hd">
         <div>
-          <h1 className="h1">{DAY_LONG[weekdayIndex(t0)]}</h1>
+          <h1 className="h1">{isToday ? DAY_LONG[weekdayIndex(day)] : `${dayTitle(day)}${dayTitle(day) === DAY_LONG[weekdayIndex(day)] ? '' : ' · ' + DAY_LONG[weekdayIndex(day)]}`}</h1>
           <span className="muted small">{d.getDate()} {MONTHS[d.getMonth()]} · {open} görev açık</span>
         </div>
-        <WeatherChip />
+        {isToday && <WeatherChip />}
       </header>
+      <div className="ptoday-nav"><DayNav day={day} setDay={setDay} /><ZoomCtl /></div>
 
       {next && (
         <div className="pnow">
@@ -155,17 +162,17 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
 
       <h2 className="ph2">Saati olmayanlar</h2>
       <div className="pflow">
-        {!loading && loose.length === 0 && <p className="muted small">Bugün için başka iş yok.</p>}
+        {!loading && loose.length === 0 && <p className="muted small">{isToday ? 'Bugün' : 'Bu gün'} için başka iş yok.</p>}
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
       </div>
 
-      <div className="bnote-phone"><Notebook /></div>
+      <div className="bnote-phone"><Notebook day={day} /></div>
 
-      <FollowList />
+      {isToday && <FollowList />}
 
       <h2 className="ph2">Sonraki günler</h2>
       <div className="pdays">
-        {nextDays(tasks, events, 3).map(({ day, items }) => (
+        {nextDays(tasks, events, 3, day).map(({ day, items }) => (
           <div key={day} className="pday3">
             <b>{dayTitle(day)}</b>
             {items.length === 0 && <span className="muted small">Boş</span>}
@@ -189,7 +196,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
             <textarea className="field field-lg" rows={3} autoFocus placeholder="Yaz ya da klavyedeki mikrofonla konuş…" value={cap} onChange={(e) => setCap(e.target.value)} />
             <div className="chips">
               <button type="button" className={'pill pill-sm' + (dest === 'inbox' ? ' is-on' : '')} onClick={() => setDest('inbox')}>Inbox</button>
-              <button type="button" className={'pill pill-sm' + (dest === 'today' ? ' is-on' : '')} onClick={() => setDest('today')}>Bugüne ekle</button>
+              <button type="button" className={'pill pill-sm' + (dest === 'today' ? ' is-on' : '')} onClick={() => setDest('today')}>{isToday ? 'Bugüne ekle' : 'Bu güne ekle'}</button>
             </div>
             <p className="muted small">Inbox'a gidenler Haftalık Planlama'da dünyasına yerleşir.</p>
             <button className="btn btn-primary btn-lg" disabled={!cap.trim()}>Kaydet</button>
