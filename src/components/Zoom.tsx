@@ -4,7 +4,12 @@ import { useEffect, useState } from 'react';
 const STEPS = [0.8, 0.9, 1, 1.15, 1.3, 1.5];
 const KEY = 'kart-boyu';
 const read = () => { const v = Number(localStorage.getItem(KEY)); return STEPS.includes(v) ? v : 1; };
-const apply = (v: number) => document.documentElement.style.setProperty('--cz', String(v));
+const apply = (v: number) => {
+  const r = document.documentElement;
+  r.style.setProperty('--cz', String(v));
+  // Küçültünce kart başlıkları tek satıra kısalır (tamamı üzerine gelince / açınca görünür)
+  if (v < 1) r.dataset.czs = '1'; else delete r.dataset.czs;
+};
 
 // Açılışta kayıtlı boyutu uygula (main.tsx'ten çağrılır)
 export function initZoom() { try { apply(read()); } catch { /* yok */ } }

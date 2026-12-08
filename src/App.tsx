@@ -89,6 +89,7 @@ function Shell() {
     setTab(t);
     if (parent) setMenuOpen((m) => ({ ...m, [parent]: true }));
   };
+  const tree = tab === 'dunya' || tab === 'inbox';
   const toggle = (k: string) => setMenuOpen((m) => ({ ...m, [k]: !m[k] }));
 
   const screen =
@@ -116,11 +117,6 @@ function Shell() {
       </div>
     );
   };
-  const sub = (label: string, on: boolean, fn: () => void, n?: number) => (
-    <button type="button" className={'gsub-b' + (on ? ' is-on' : '')} onClick={fn}>
-      <span className="ellipsis">{label}</span>{n ? <small>{n}</small> : null}
-    </button>
-  );
 
   const side = (
     <aside className={'gside' + (tab === 'hafta' ? ' gside-plan' : '')} aria-label="Ana menü">
@@ -134,12 +130,9 @@ function Shell() {
         </button>
       </div>
       <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week', false)}</NavDrop>
-      {head('dunya', 'Dünya', 'globe', true)}
-      {menuOpen.dunya && (
-        tab === 'dunya' || tab === 'inbox' || tab === 'hafta'
-          ? <div className="gsub gslot" ref={setSlot} />
-          : <div className="gsub">{worlds.map((w) => <span key={w.id}>{sub(w.name, false, () => goWorld(w))}</span>)}</div>
-      )}
+      {head('dunya', 'Dünya', 'globe', tree)}
+      {/* Ana menü 5 sabit tuş; dünya ağacı yalnız Dünya ve Inbox ekranında (sürükle-bırak için) */}
+      {tree && menuOpen.dunya && <div className="gsub gslot" ref={setSlot} />}
       {tab === 'hafta' && <div className="gplan" ref={setPlanSlot} />}
       <div className="gside-foot">
         <span className="mono muted small">{longDate(today()).toLocaleUpperCase('tr')}</span>
@@ -149,7 +142,7 @@ function Shell() {
   );
 
   return (
-    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox' || tab === 'hafta') ? slot : null, planSlot: wide && tab === 'hafta' ? planSlot : null, drag }}>
+    <SideCtx.Provider value={{ wide, slot: wide && menuOpen.dunya && (tab === 'dunya' || tab === 'inbox') ? slot : null, planSlot: wide && tab === 'hafta' ? planSlot : null, drag }}>
       <DndContext sensors={sensors}
         onDragStart={(e) => drag.current.start?.(e)}
         onDragCancel={() => drag.current.cancel?.()}
