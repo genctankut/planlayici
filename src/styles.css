@@ -1203,6 +1203,9 @@ button:disabled { cursor: not-allowed; }
 @media (pointer: coarse) { .zoomctl button { min-width: 44px; height: 44px; } }
 .ptoday-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ptoday .ptoday-nav .daynav { margin: 6px 0 2px -8px; }
-/* Büyütünce gün sütunları da genişler (gerekirse yana kayar) */
-.pweek { grid-template-columns: repeat(7, minmax(calc(140px * var(--cz)), 1fr)); min-width: calc(1020px * var(--cz)); }
-@media (max-width: 760px) { .pweek { grid-template-columns: repeat(7, calc(160px * var(--cz))); min-width: 0; } }
+/* Büyütünce gün sütunları genişler (gerekirse yana kayar); küçültünce sütunlar AYNI kalır, kartlar küçülür, daha çok kart sığar */
+.pweek { grid-template-columns: repeat(7, minmax(calc(140px * max(1, var(--cz))), 1fr)); min-width: calc(1020px * max(1, var(--cz))); }
+@media (max-width: 760px) { .pweek { grid-template-columns: repeat(7, calc(160px * max(1, var(--cz)))); min-width: 0; } }
+/* Küçükken başlıklar tek satır, sonu … */
+html[data-czs] .pday .pc-title, html[data-czs] .btask-title, html[data-czs] .prow-x b, html[data-czs] .pmeet-t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-meta .bchip { display: none; }
