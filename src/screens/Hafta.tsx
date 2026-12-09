@@ -835,22 +835,22 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
             <label className="pickbar-time">Saat <input type="time" value={pickTime} onChange={(e) => setPickTime(e.target.value)} aria-label="Saat" /></label>
             {pickTime && <button type="button" className="pickbar-clr" onClick={() => setPickTime('')}>Saatsiz</button>}
           </div>
-          <div className="pickbar-row">
+          <div className="pickbar-days">
             {days.map((d, i) => (
               <button key={d} type="button" className={'pickbar-day' + (d === t0 ? ' is-today' : '')} onClick={() => toDay(picked.id, d, pickTime || null)}>
                 <b>{DAY_SHORT[i]}</b><small>{parse(d).getDate()}</small>
               </button>
             ))}
-            <button type="button" className="pickbar-day" onClick={() => toWeek(picked.id)}><b>Bir ara</b><small>bu hafta</small></button>
-            <button type="button" className="pickbar-day" onClick={() => toPlanBox(picked.id)}><b>Planla</b><small>sonra</small></button>
-            <button type="button" className="pickbar-day" onClick={() => toSomeday(picked.id)}><b>Bir gün</b><small>belli değil</small></button>
           </div>
-          <span className="pickbar-l">Dünyaya at</span>
           <div className="pickbar-row">
-            {worlds.map((w) => (
-              <button key={w.id} type="button" className="pickbar-w" onClick={() => toWorld(picked.id, w.name)}>{w.name}</button>
-            ))}
+            <button type="button" className="pickbar-w" onClick={() => toWeek(picked.id)}>Bu hafta bir ara</button>
+            <button type="button" className="pickbar-w" onClick={() => toPlanBox(picked.id)}>Planla</button>
+            <button type="button" className="pickbar-w" onClick={() => toSomeday(picked.id)}>Bir gün</button>
           </div>
+          <select className="pickbar-sel" value="" aria-label="Dünyaya at" onChange={(e) => e.target.value && toWorld(picked.id, e.target.value)}>
+            <option value="">Dünyaya at…</option>
+            {worlds.map((w) => <option key={w.id} value={w.name}>{w.name}</option>)}
+          </select>
           <span className="pickbar-hint">Ya da yukarıda bir bölüme / kartın önüne dokun.</span>
         </div>
       )}

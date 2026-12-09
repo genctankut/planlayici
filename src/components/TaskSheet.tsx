@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Bucket, Task } from '../types';
 import { useStore } from '../store';
-import { addDays, today, DAY_SHORT } from '../dates';
+import { addDays, today, DAY_SHORT, mondayOf, planWeekStart, parse } from '../dates';
+import { useSide } from '../side';
 import { RepeatPick } from './RepeatPick';
 import { Icon } from './Icon';
 import { firstUrl, LinkChip } from './LinkChip';
@@ -45,8 +46,17 @@ const DESTS: [Dest, string][] = [
   ['inbox', 'Inbox']
 ];
 
+// Telefonda "Nereye?": görevin haftasının Pzt–Paz günleri + Planla / Bekler / Bir gün / Inbox (9 Ara, Tankut)
+const PHONE_DESTS: [Dest, string][] = [
+  ['pool', 'Planla'],
+  ['waiting', 'Bekler'],
+  ['someday', 'Bir gün'],
+  ['inbox', 'Inbox']
+];
+
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { update, remove, addRecurrence, worlds } = useStore();
+  const { wide } = useSide();
   const [title, setTitle] = useState('');
   const [repeatRule, setRepeatRule] = useState<string | null>(null);
   const [showRepeat, setShowRepeat] = useState(false);
@@ -112,13 +122,39 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         )}
 
         <div className="label">Nereye?</div>
-        <div className="chips">
+        {!wide && (() => {
+          // Görevin günü varsa o hafta; yoksa "bu hafta bir ara" haftası; o da yoksa Planla'nın açtığı hafta.
+          const mon = task.scheduled_date ? mondayOf(task.scheduled_date) : task.plan_week || planWeekStart();
+          const t0 = today();
+          return (
+            <>
+              <div className="sdays" role="group" aria-label="Haftanın günü">
+                {DAY_SHORT.map((n, i) => {
+                  const d = addDays(mon, i);
+                  const on = task.bucket === 'plan' && task.scheduled_date === d;
+                  return (
+                    <button key={d} type="button" className={'sday' + (on ? ' is-on' : '') + (d === t0 ? ' is-today' : '')} aria-pressed={on}
+                      onClick={() => update(task.id, { bucket: 'plan', scheduled_date: d, w_plan: false, plan_week: null, w_inbox: false, needs_review: false })}>
+                      <b>{n}</b><small>{parse(d).getDate()}</small>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="chips">
+                {PHONE_DESTS.map(([d, l]) => (
+                  <button key={d} type="button" className={'pill pill-sm' + (dest === d ? ' is-on' : '')} onClick={() => update(task.id, destPatch(d, task))}>{l}</button>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+        {wide && <div className="chips">
           {DESTS.map(([d, l]) => (
             <button key={d} type="button" className={'pill' + (dest === d ? ' is-on' : '')} onClick={() => update(task.id, destPatch(d, task))}>
               {l}
             </button>
           ))}
-        </div>
+        </div>}
 
         {!task.done_at && (
           // Gün ve saat yan yana: gün seçilen her işe saat de verilebilir (saat Planla bölümünü ve takvimi belirler).
@@ -126,7 +162,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
             <div className="daytime">
               {task.bucket !== 'project' && (
                 <label className="daytime-c">
-                  <span className="label">Gün</span>
+                  <span className="label">{wide ? 'Gün' : 'Başka tarih'}</span>
                   <input type="date" className="field" value={task.scheduled_date || ''}
                     onChange={(e) => {
                       const v = e.target.value || null;
@@ -158,14 +194,28 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
           </label>
         )}
 
-        <div className="label">Dünya</div>
-        <div className="chips">
-          {worlds.map(({ name: a }) => (
-            <button key={a} type="button" className={'pill pill-sm' + (task.area === a ? ' is-on' : '')} onClick={() => update(task.id, task.area === a ? { area: null } : { area: a, w_inbox: false, needs_review: false, ...(task.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) })}>
-              {a}
-            </button>
-          ))}
-        </div>
+        {wide ? (
+          <>
+            <div className="label">Dünya</div>
+            <div className="chips">
+              {worlds.map(({ name: a }) => (
+                <button key={a} type="button" className={'pill pill-sm' + (task.area === a ? ' is-on' : '')} onClick={() => update(task.id, task.area === a ? { area: null } : { area: a, w_inbox: false, needs_review: false, ...(task.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) })}>
+                  {a}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          // Telefon: dünya açılır listeden seçilir
+          <label className="row-field">
+            <span className="label">Dünya</span>
+            <select className="field sselect" value={task.area || ''}
+              onChange={(e) => { const a = e.target.value; update(task.id, !a ? { area: null } : { area: a, w_inbox: false, needs_review: false, ...(task.bucket === 'inbox' ? { bucket: 'plan' as const } : {}) }); }}>
+              <option value="">Dünya seç…</option>
+              {worlds.map(({ name: a }) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+        )}
 
         {!task.recurrence_id && (
           <div className="repeat-box">
