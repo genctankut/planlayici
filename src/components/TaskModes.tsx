@@ -29,6 +29,21 @@ export function ModeButtons({ mode, setMode }: { mode: TapMode; setMode: (m: Tap
   );
 }
 
+// Telefon: aynı iki mod, küçük hap düğmeler (İş başlığının yanında)
+export function ModeMini({ mode, setMode }: { mode: TapMode; setMode: (m: TapMode) => void }) {
+  const b = (m: Exclude<TapMode, null>, text: string, label: string) => (
+    <button type="button" className={'bmini' + (mode === m ? ' is-on' : '')} aria-pressed={mode === m} aria-label={label} onClick={() => setMode(mode === m ? null : m)}>
+      {m === 'quick' ? <span className="bmode-5 mono">5</span> : <Icon name="send" size={12} />} {text}
+    </button>
+  );
+  return (
+    <div className="bminis">
+      {b('quick', 'dk', '5 dk modu: 5 dakikalık işlere dokun')}
+      {b('follow', 'Takip', 'Takip et modu: payına düşeni yaptığın işe dokun')}
+    </div>
+  );
+}
+
 export function ModeHint({ mode, onDone }: { mode: TapMode; onDone: () => void }) {
   if (!mode) return null;
   return (

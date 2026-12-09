@@ -26,3 +26,16 @@ export function ZoomCtl() {
     </div>
   );
 }
+
+// Telefon başlığı için küçük − / + (yüzde yazısı yok)
+export function ZoomMini() {
+  const [z, setZ] = useState(() => { try { return read(); } catch { return 1; } });
+  useEffect(() => { apply(z); try { localStorage.setItem(KEY, String(z)); } catch { /* yok */ } }, [z]);
+  const i = STEPS.indexOf(z);
+  return (
+    <div className="minictl" role="group" aria-label={`Kart boyutu %${Math.round(z * 100)}`}>
+      <button type="button" aria-label="Kartları küçült" disabled={i <= 0} onClick={() => setZ(STEPS[i - 1])}>−</button>
+      <button type="button" aria-label="Kartları büyüt" disabled={i >= STEPS.length - 1} onClick={() => setZ(STEPS[i + 1])}>+</button>
+    </div>
+  );
+}

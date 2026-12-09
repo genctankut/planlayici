@@ -43,6 +43,8 @@ function useWide() {
 function initialTab(): Tab {
   const h = window.location.hash.replace('#', '');
   if (h === 'yakala') return 'inbox';
+  // Telefonda uygulama her açılışta Bugün ile başlar (9 Ara, Tankut)
+  if (!window.matchMedia('(min-width: 1024px)').matches) return 'bugun';
   return h === 'cekmece' || TABS.some(([t]) => t === h) ? (h as Tab) : 'bugun';
 }
 
@@ -74,6 +76,18 @@ function Shell() {
     history.replaceState(null, '', '#' + tab);
   }, [tab]);
 
+  // Telefonda uygulama 10 dakikadan uzun arka planda kaldıysa geri gelince Bugün açılır.
+  useEffect(() => {
+    if (wide) return;
+    let hidden = 0;
+    const on = () => {
+      if (document.visibilityState === 'hidden') hidden = Date.now();
+      else if (hidden && Date.now() - hidden > 10 * 60 * 1000) { setOpenId(null); setTab('bugun'); }
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [wide]);
+
   const goWorld = (w: World) => {
     try { localStorage.setItem('dunya-secili', w.id); } catch { /* yok */ }
     setDunyaKey((k) => k + 1);
@@ -87,7 +101,7 @@ function Shell() {
     tab === 'hafta' ? <Hafta onOpen={onOpen} onGoWorld={goWorld} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
     tab === 'dunya' ? <Dunya key={dunyaKey} onOpen={onOpen} /> :
-    wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onDrawer={() => setTab('cekmece')} />;
+    wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onInbox={() => setTab('inbox')} />;
 
   // Ana menü: üstte sabit 5 tuş (masaüstü). Sol taraf yalnızca ekranın kendi listesi için:
   // Planla → Planlanacaklar / Bir gün / Claude önerileri; Dünya ve Inbox → dünya ağacı.
