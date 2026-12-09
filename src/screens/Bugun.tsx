@@ -6,11 +6,11 @@ import { ZoomCtl } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
-import { Notebook } from '../components/Notebook';
-import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, untilText } from '../today';
+import { WeekList, guessWork } from '../components/WeekList';
+import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextEvent, nowHM, untilText, WORK } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
-import { FollowList, ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
+import { ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 type Filter = 'all' | 'work' | 'life';
 
@@ -35,6 +35,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const [sheet, setSheet] = useState(false);
   const [cap, setCap] = useState('');
   const [dest, setDest] = useState<'inbox' | 'today'>('inbox');
+  const [work, setWork] = useState(guessWork());
   const [toast, setToast] = useState<string | null>(null);
   const [mv, setMv] = useState<Task | null>(null);
   const [mode, setMode] = useState<TapMode>(null);
@@ -108,8 +109,9 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
     setCap('');
     setSheet(false);
     const toDay = dest === 'today' && t.scheduled_date === t0 && !isToday;
-    await add(toDay ? { ...t, scheduled_date: day } : t);
-    setToast(t.bucket === 'inbox' ? "Inbox'a gitti" : toDay ? 'O güne eklendi' : t.scheduled_date === t0 ? 'Bugüne eklendi' : 'Kaydedildi');
+    const area = dest === 'today' ? (work ? WORK : null) : undefined;
+    await add({ ...(toDay ? { ...t, scheduled_date: day } : t), ...(area !== undefined ? { area } : {}) });
+    setToast(t.bucket === 'inbox' ? "Inbox'a gitti" : (toDay ? 'O güne eklendi' : t.scheduled_date === t0 ? 'Bugüne eklendi' : 'Kaydedildi') + (dest === 'today' ? (work ? ' · İş' : ' · Diğer') : ''));
     window.setTimeout(() => setToast(null), 2000);
   };
 
@@ -166,22 +168,7 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
         {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
       </div>
 
-      <div className="bnote-phone"><Notebook day={day} /></div>
-
-      {isToday && <FollowList />}
-
-      <h2 className="ph2">Sonraki günler</h2>
-      <div className="pdays">
-        {nextDays(tasks, events, 3, day).map(({ day, items }) => (
-          <div key={day} className="pday3">
-            <b>{dayTitle(day)}</b>
-            {items.length === 0 && <span className="muted small">Boş</span>}
-            {items.slice(0, 4).map((it) => (
-              <div key={it.key} className="pday3-i"><i className="mono">{it.time || '—'}</i><span className="ellipsis">{it.title}</span></div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <div className="pweekl"><WeekList onOpen={onOpen} day={day} tap={tap} /></div>
 
       <div className="plinks">
         <button type="button" className="text-btn" onClick={onDrawer}>Inbox {inbox} · Takip {waiting} <Icon name="right" size={14} /></button>
@@ -198,7 +185,13 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
               <button type="button" className={'pill pill-sm' + (dest === 'inbox' ? ' is-on' : '')} onClick={() => setDest('inbox')}>Inbox</button>
               <button type="button" className={'pill pill-sm' + (dest === 'today' ? ' is-on' : '')} onClick={() => setDest('today')}>{isToday ? 'Bugüne ekle' : 'Bu güne ekle'}</button>
             </div>
-            <p className="muted small">Inbox'a gidenler Haftalık Planlama'da dünyasına yerleşir.</p>
+            {dest === 'today' && (
+              <div className="chips">
+                <button type="button" className={'pill pill-sm' + (work ? ' is-on' : '')} onClick={() => setWork(true)}>İş</button>
+                <button type="button" className={'pill pill-sm' + (!work ? ' is-on' : '')} onClick={() => setWork(false)}>Diğer dünyalar</button>
+              </div>
+            )}
+            <p className="muted small">{dest === 'today' ? 'Doğrudan bugünün listesine girer.' : "Inbox'a gidenler Planla'da dünyasına yerleşir."}</p>
             <button className="btn btn-primary btn-lg" disabled={!cap.trim()}>Kaydet</button>
           </form>
         </div>

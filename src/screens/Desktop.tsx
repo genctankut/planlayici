@@ -4,19 +4,20 @@ import { longDate, today } from '../dates';
 import { DayNav } from '../components/DayNav';
 import { ZoomCtl } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
-import { Notebook } from '../components/Notebook';
+import { SplitCapture, WeekList } from '../components/WeekList';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
-import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextDays, nextEvent, nowHM, shortDay, untilText, WORK } from '../today';
+import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextEvent, nowHM, shortDay, untilText, WORK } from '../today';
 import type { Task, WorkEvent } from '../types';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
-import { FollowList, ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
+import { ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 // İş bilgisayarında yanda açık duran Bugün masası:
 // üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
-// ortada İş | Diğer dünyalar görevleri, sağda günlük not defteri, altta sonraki 3 gün.
+// ortada İş | Diğer dünyalar görevleri, sağda Takip edilenler + Bu haftaki işler.
+// Hızlı giriş ikiye bölünür: sol yarı Inbox'a, sağ yarı doğrudan bugüne (İş / Diğer).
 
 const START_H = 8;
 const END_H = 21;
@@ -141,7 +142,7 @@ function DropCol({ id, children }: { id: string; children: React.ReactNode }) {
 
 export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   useMinute();
-  const { tasks, events, add } = useStore();
+  const { tasks, events } = useStore();
   const { drag } = useSide();
   const move = useMoveWorld();
   const [pick, setPick] = useState<Task | null>(null);
@@ -170,9 +171,6 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
   const next = isToday ? nextEvent(events) : null;
   const miss = isToday ? missAlert(tasks) : null;
-  const days = nextDays(tasks, events, 3, day);
-  const [cap, setCap] = useState('');
-  const [flash, setFlash] = useState(false);
   const capRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<TapMode>(null);
   const tap = useModeTap(mode);
@@ -187,16 +185,6 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
-
-  const capture = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const t = buildTask(cap, null);
-    if (!t) return;
-    setCap('');
-    await add(t);
-    setFlash(true);
-    window.setTimeout(() => setFlash(false), 1800);
-  };
 
   return (
     <div className={'bdesk' + (mode ? ' is-moding' : '')}>
@@ -226,17 +214,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
       </header>
       <ModeHint mode={mode} onDone={() => setMode(null)} />
 
-      <form className="bcapture" onSubmit={capture} autoComplete="off">
-        <input
-          ref={capRef}
-          value={cap}
-          onChange={(e) => setCap(e.target.value)}
-          placeholder="Aklına geleni yaz, Enter ile Inbox'a gitsin… (#bugün #yarın #hafta da olur)"
-          aria-label="Hızlı yakala"
-        />
-        <kbd>Ctrl K</kbd>
-        <button className="btn btn-primary" disabled={!cap.trim()}>{flash ? 'Gitti' : "Inbox'a at"}</button>
-      </form>
+      <SplitCapture day={day} inputRef={capRef} />
 
       <div className="bgrid">
         <section className="bpanel" aria-label="Bugünün takvimi">
@@ -264,28 +242,11 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
         </section>
 
         <div className="bside">
-          <Notebook day={day} />
-          {isToday && <FollowList />}
+          <WeekList onOpen={onOpen} day={day} tap={tap} />
         </div>
       </div>
       {pick && <WorldPick task={pick} onlyLife onClose={() => setPick(null)} />}
 
-      <section className="bdays" aria-label="Sonraki günler">
-        {days.map(({ day, items }) => (
-          <div key={day} className="bday">
-            <h3 className="bday-h">{dayTitle(day)} <small>{shortDay(day)}</small></h3>
-            {items.length === 0 && <p className="muted small">Boş gün</p>}
-            {items.slice(0, 7).map((it) => (
-              <div key={it.key} className="bday-i">
-                <span className="mono bday-t">{it.time || '—'}</span>
-                <span className="ellipsis">{it.title}</span>
-                <span className={'bchip ' + (it.work ? 'bchip-work' : 'bchip-life')}>{it.meet ? 'Toplantı' : it.work ? 'İş' : 'Dünya'}</span>
-              </div>
-            ))}
-            {items.length > 7 && <p className="muted small">+{items.length - 7} daha</p>}
-          </div>
-        ))}
-      </section>
     </div>
   );
 }

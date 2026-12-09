@@ -1281,3 +1281,28 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
   .plan .pday .ppart-morning .ppart-empty, .plan .pday .ppart-evening .ppart-empty { padding: 2px; }
 }
 .app-wide .main-wide:has(.plan) { padding-top: 14px; padding-bottom: 14px; }
+
+/* Bugün: ikiye bölünmüş hızlı giriş + Bu haftaki işler (9 Ara) */
+.bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; position: relative; }
+.bsplit .bcapture { padding-left: 12px; }
+.bsplit .bcapture > svg { flex: none; color: var(--muted); }
+.bsplit-today { border-color: #6E8F4E; }
+.bsplit-today .btn-primary { background: #6E8F4E; border-color: #6E8F4E; }
+.bsplit-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+.bsplit-seg button { border: 0; background: transparent; font: inherit; font-size: 13px; padding: 5px 10px; color: var(--muted); cursor: pointer; }
+.bsplit-seg button.is-on { background: var(--text); color: var(--paper); }
+.bsplit-ok { position: absolute; right: 8px; top: -26px; font-size: 12.5px; background: var(--text); color: var(--paper); padding: 3px 10px; border-radius: 999px; }
+@media (max-width: 760px) { .bsplit { grid-template-columns: 1fr; } }
+.bweek-wrap { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bweek-list { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow-y: auto; }
+.bweek-d { margin: 8px 0 2px; font-family: var(--head); font-size: 14px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+.bweek-d:first-child { margin-top: 0; }
+.bweek-d small { color: var(--muted); font-weight: 500; font-size: 12px; font-family: var(--body); }
+.bweek-i { display: flex; gap: 8px; align-items: center; min-width: 0; width: 100%; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 6px 6px; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer; zoom: var(--cz); }
+.bweek-i:hover { background: var(--paper); }
+.bweek-i .ellipsis { flex: 1; min-width: 0; }
+.bweek-i.is-quick { border-color: #6E8F4E; }
+.bweek-t { font-size: 12.5px; width: 40px; flex: none; color: var(--muted); }
+.pweekl { margin: 18px 0; }
+.pweekl .bweek-list { max-height: none; }
+.pweekl, .pweekl .bweek-wrap, .pweekl .bweek, .pweekl .bfollow { width: 100%; align-self: stretch; box-sizing: border-box; }
