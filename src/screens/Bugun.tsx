@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { eventsOn, label, useStore } from '../store';
-import { DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
-import { DayNav } from '../components/DayNav';
-import { ZoomCtl } from '../components/Zoom';
+import { addDays, DAY_LONG, MONTHS, parse, today, weekdayIndex } from '../dates';
+import { ZoomMini } from '../components/Zoom';
 import { WeatherChip } from '../components/WeatherChip';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { WeekList, guessWork } from '../components/WeekList';
-import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextEvent, nowHM, untilText, WORK } from '../today';
+import { dayList, dayTitle, hm, isFollow, isWork, nowHM, WORK } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
-import { ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
-
-type Filter = 'all' | 'work' | 'life';
+import { ModeHint, ModeMini, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 interface Row {
   key: string;
@@ -24,14 +21,14 @@ interface Row {
   past?: boolean;
 }
 
-// Telefon Bugün: sıradaki toplantı, kaçırma uyarısı, İş / Diğer filtresi, günün akışı, saati olmayanlar, sonraki günler.
-export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawer: () => void }) {
+// Telefon Bugün (9 Ara, Tankut): tek liste yukarıdan aşağı. Önce İş + toplantılar, sonra diğer dünyalar,
+// en altta Takip edilenler + Bu haftaki işler. Gün okları ve kart boyu başlıkta küçük; 5 dk / Takip İş başlığının yanında.
+export function Bugun({ onOpen, onInbox }: { onOpen: (t: Task) => void; onInbox: () => void }) {
   const { tasks, events, loading, toggleDone, add } = useStore();
   const t0 = today();
   // Gezilen gün (oklarla önceki/sonraki güne geçilir)
   const [day, setDay] = useState(t0);
   const isToday = day === t0;
-  const [f, setF] = useState<Filter>('all');
   const [sheet, setSheet] = useState(false);
   const [cap, setCap] = useState('');
   const [dest, setDest] = useState<'inbox' | 'today'>('inbox');
@@ -43,31 +40,30 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
   const tap = useModeTap(mode, say);
 
   const list = dayList(tasks, day);
-  const keep = (work: boolean) => f === 'all' || (f === 'work') === work;
   const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
-  const next = isToday ? nextEvent(events) : null;
-  const miss = isToday ? missAlert(tasks) : null;
   const now = nowHM();
   const inbox = tasks.filter((t) => t.bucket === 'inbox' && !t.done_at).length;
-  const waiting = tasks.filter((t) => t.bucket === 'waiting' && !t.done_at).length;
 
-  const flow: Row[] = [
-    ...eventsOn(events, day)
-      .filter(() => keep(true))
-      .map((e) => ({
-        key: e.id,
-        time: e.all_day ? null : hm(e.starts_at),
-        end: e.ends_at && !e.all_day ? hm(e.ends_at) : null,
-        title: e.title,
-        meet: true,
-        past: new Date(e.ends_at || e.starts_at).getTime() < Date.now()
-      })),
-    ...list.filter((t) => t.time_of_day && keep(isWork(t))).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: label(t), meet: false }))
-  ]
-    .filter((r) => r.time)
-    .sort((a, b) => a.time!.localeCompare(b.time!));
-  const loose = list.filter((t) => !t.time_of_day && keep(isWork(t)));
-  const nowIdx = isToday ? flow.findIndex((r) => r.time! > now) : -1;
+  // Bir bölümün satırları: saatliler saat sırasıyla (toplantılar dahil), sonra saatsizler.
+  const rows = (work: boolean): Row[] => {
+    const mine = list.filter((t) => isWork(t) === work);
+    const timed: Row[] = [
+      ...(work
+        ? eventsOn(events, day).map((e) => ({
+            key: e.id,
+            time: e.all_day ? null : hm(e.starts_at),
+            end: e.ends_at && !e.all_day ? hm(e.ends_at) : null,
+            title: e.title,
+            meet: true,
+            past: new Date(e.ends_at || e.starts_at).getTime() < Date.now()
+          }))
+        : []),
+      ...mine.filter((t) => t.time_of_day).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: label(t), meet: false }))
+    ].sort((x, y) => (x.time || '00:00').localeCompare(y.time || '00:00'));
+    return [...timed, ...mine.filter((t) => !t.time_of_day).map((t) => ({ key: t.id, time: null, task: t, title: label(t), meet: false }))];
+  };
+  const workRows = rows(true);
+  const lifeRows = rows(false);
 
   const d = parse(day);
 
@@ -115,63 +111,58 @@ export function Bugun({ onOpen, onDrawer }: { onOpen: (t: Task) => void; onDrawe
     window.setTimeout(() => setToast(null), 2000);
   };
 
-  return (
-    <section className={'screen ptoday' + (mode ? ' is-moding' : '')}>
-      <header className="ptoday-hd">
-        <div>
-          <h1 className="h1">{isToday ? DAY_LONG[weekdayIndex(day)] : `${dayTitle(day)}${dayTitle(day) === DAY_LONG[weekdayIndex(day)] ? '' : ' · ' + DAY_LONG[weekdayIndex(day)]}`}</h1>
-          <span className="muted small">{d.getDate()} {MONTHS[d.getMonth()]} · {open} görev açık</span>
-        </div>
-        {isToday && <WeatherChip />}
-      </header>
-      <div className="ptoday-nav"><DayNav day={day} setDay={setDay} /><ZoomCtl /></div>
-
-      {next && (
-        <div className="pnow">
-          <span className="pnow-k">{next.live ? 'Şu an' : `Sıradaki · ${untilText(next.mins)}`}</span>
-          <b>{next.ev.title}</b>
-          <span className="pnow-pill mono">{hm(next.ev.starts_at)}{next.ev.ends_at ? '–' + hm(next.ev.ends_at) : ''}</span>
-        </div>
-      )}
-
-      <div className="bmodes-row">
-        {miss && (
-          <button type="button" className="balert" onClick={() => onOpen(miss)}>
-            <Icon name="flag" size={15} /> <span>Kaçırma: <b className="mono">{miss.time_of_day!.slice(0, 5)}</b> {label(miss)}</span>
-          </button>
-        )}
-        <ModeButtons mode={mode} setMode={setMode} />
-      </div>
-      <ModeHint mode={mode} onDone={() => setMode(null)} />
-
-      <div className="pseg" role="tablist">
-        {([['all', 'Hepsi'], ['work', 'İş'], ['life', 'Diğer dünyalar']] as [Filter, string][]).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={f === k} className={f === k ? 'is-on' : ''} onClick={() => setF(k)}>{l}</button>
-        ))}
-      </div>
-
-      <h2 className="ph2">Günün akışı</h2>
+  // "şimdi" çizgisi: bugünse ilk gelecek saatli satırın üstünde
+  const block = (list: Row[], empty: string) => {
+    const nowIdx = isToday ? list.findIndex((r) => r.time && r.time > now) : -1;
+    return (
       <div className="pflow">
-        {loading && <p className="muted">Yükleniyor…</p>}
-        {!loading && flow.length === 0 && <p className="muted small">Saatli bir şey yok.</p>}
-        {flow.map((r, i) => (
+        {!loading && list.length === 0 && <p className="muted small">{empty}</p>}
+        {list.map((r, i) => (
           <div key={r.key + 'w'} style={{ display: 'contents' }}>
             {i === nowIdx && <div className="pnowline mono">{now} şimdi</div>}
             {row(r)}
           </div>
         ))}
       </div>
+    );
+  };
 
-      <h2 className="ph2">Saati olmayanlar</h2>
-      <div className="pflow">
-        {!loading && loose.length === 0 && <p className="muted small">{isToday ? 'Bugün' : 'Bu gün'} için başka iş yok.</p>}
-        {loose.map((t) => row({ key: t.id, time: null, task: t, title: label(t), meet: false }))}
+  return (
+    <section className={'screen ptoday' + (mode ? ' is-moding' : '')}>
+      <header className="ptoday-hd ptoday-hd2">
+        <div className="ptoday-ttl">
+          <h1 className="h1">{DAY_LONG[weekdayIndex(day)]}</h1>
+          <span className="muted small">
+            {!isToday && dayTitle(day) !== DAY_LONG[weekdayIndex(day)] && <>{dayTitle(day)} · </>}
+            {d.getDate()} {MONTHS[d.getMonth()]} · {open} açık
+            {!isToday && <> · <button type="button" className="text-btn ptoday-back" onClick={() => setDay(t0)}>Bugüne dön</button></>}
+          </span>
+        </div>
+        <div className="ptoday-ctl">
+          <div className="minictl" role="group" aria-label="Gün değiştir">
+            <button type="button" aria-label="Önceki gün" onClick={() => setDay(addDays(day, -1))}><Icon name="left" size={16} /></button>
+            <button type="button" aria-label="Sonraki gün" onClick={() => setDay(addDays(day, 1))}><Icon name="right" size={16} /></button>
+          </div>
+          <ZoomMini />
+        </div>
+        {isToday && <WeatherChip />}
+      </header>
+
+      <div className="psec-row">
+        <h2 className="ph2">İş ve toplantılar</h2>
+        <ModeMini mode={mode} setMode={setMode} />
       </div>
+      <ModeHint mode={mode} onDone={() => setMode(null)} />
+      {loading && <p className="muted">Yükleniyor…</p>}
+      {block(workRows, 'İş ya da toplantı yok.')}
+
+      <h2 className="ph2">Diğer dünyalar</h2>
+      {block(lifeRows, (isToday ? 'Bugün' : 'Bu gün') + ' için başka iş yok.')}
 
       <div className="pweekl"><WeekList onOpen={onOpen} day={day} tap={tap} /></div>
 
       <div className="plinks">
-        <button type="button" className="text-btn" onClick={onDrawer}>Inbox {inbox} · Takip {waiting} <Icon name="right" size={14} /></button>
+        <button type="button" className="text-btn" onClick={onInbox}>Inbox {inbox} <Icon name="right" size={14} /></button>
       </div>
 
       <button type="button" className="pfab" aria-label="Yakala" onClick={() => setSheet(true)}><Icon name="plus" size={26} /></button>

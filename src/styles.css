@@ -1306,3 +1306,27 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .pweekl { margin: 18px 0; }
 .pweekl .bweek-list { max-height: none; }
 .pweekl, .pweekl .bweek-wrap, .pweekl .bweek, .pweekl .bfollow { width: 100%; align-self: stretch; box-sizing: border-box; }
+
+/* Telefon Bugün (9 Ara): başlıkta gün adı · küçük oklar ve − / + · hava; tek liste */
+.ptoday-hd2 { align-items: center; gap: 8px; }
+.ptoday-ttl { min-width: 0; flex: 1 1 auto; }
+.ptoday-ttl .h1 { font-size: 26px; line-height: 1.1; margin: 0; white-space: nowrap; }
+.ptoday-back { font-size: 12.5px; font-weight: 700; padding: 0; min-height: 0; }
+.ptoday-ctl { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.minictl { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); overflow: hidden; }
+.minictl button { width: 32px; height: 28px; border: 0; background: transparent; color: var(--text); font-size: 17px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.minictl button + button { border-left: 1px solid var(--line); }
+.minictl button:disabled { opacity: .35; }
+.minictl button:active:not(:disabled) { background: var(--sand); }
+.ptoday-hd2 .weather { flex: none; }
+.ptoday-hd2 .weather-temp { font-size: 20px; }
+.ptoday-hd2 .weather-text { font-size: 11px; max-width: 92px; text-align: right; }
+.psec-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.psec-row .ph2 { margin-bottom: 2px; }
+.bminis { display: flex; gap: 6px; }
+.bmini { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--paper); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.bmini .bmode-5 { width: 16px; height: 16px; font-size: 10px; }
+.bmini.is-on { background: var(--coffee); border-color: var(--coffee); color: var(--on-coffee); }
+.bmini.is-on .bmode-5 { background: var(--on-coffee); }
+/* Telefonda bildirim balonu üstte: alttaki düğmelerin ve + düğmesinin üstüne binmesin */
+.app:not(.app-wide) .ptoast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }

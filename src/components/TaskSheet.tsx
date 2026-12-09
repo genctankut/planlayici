@@ -92,7 +92,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
     <div className="sheet-backdrop" onClick={() => { saveTitle(); onClose(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label="İşi düzenle" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
-          <label htmlFor="sheet-title" className="label">İş</label>
+          <label htmlFor="sheet-title" className="label">Görev</label>
           <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => { saveTitle(); onClose(); }}>
             <Icon name="close" />
           </button>
