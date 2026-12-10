@@ -11,6 +11,7 @@ import { Hafta } from './screens/Hafta';
 import { Gecikenler } from './screens/Gecikenler';
 import { Cekmece } from './screens/Cekmece';
 import { Dunya } from './screens/Dunya';
+import { Notlar } from './screens/Notlar';
 import { DesktopToday } from './screens/Desktop';
 import { TaskSheet } from './components/TaskSheet';
 import { Icon } from './components/Icon';
@@ -18,13 +19,14 @@ import { ClaudeKeyBox } from './components/ClaudeKey';
 import { longDate, today } from './dates';
 import type { Task, World } from './types';
 
-type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'cekmece';
+type Tab = 'inbox' | 'bugun' | 'gecikenler' | 'hafta' | 'dunya' | 'notlar' | 'cekmece';
 // Ana menü: Inbox · Bugün · Planla · Dünya · Gecikenler (Planla ortada). Planla açıkken altta Planlanacaklar / Bir gün / Claude önerileri.
 const TABS: [Tab, string, string][] = [
   ['inbox', 'Inbox', 'capture'],
   ['bugun', 'Bugün', 'sun'],
   ['hafta', 'Planla', 'week'],
   ['dunya', 'Dünya', 'globe'],
+  ['notlar', 'Notlar', 'note'],
   ['gecikenler', 'Gecikenler', 'flag']
 ];
 
@@ -101,6 +103,7 @@ function Shell() {
     tab === 'hafta' ? <Hafta onOpen={onOpen} onGoWorld={goWorld} /> :
     tab === 'cekmece' ? <Cekmece onOpen={onOpen} /> :
     tab === 'dunya' ? <Dunya key={dunyaKey} onOpen={onOpen} /> :
+    tab === 'notlar' ? <Notlar /> :
     wide ? <DesktopToday onOpen={onOpen} /> : <Bugun onOpen={onOpen} onInbox={() => setTab('inbox')} />;
 
   // Ana menü: üstte sabit 5 tuş (masaüstü). Sol taraf yalnızca ekranın kendi listesi için:
@@ -124,6 +127,7 @@ function Shell() {
         <NavDrop id="today" on={tab === 'inbox'}>{head('bugun', 'Bugün', 'sun')}</NavDrop>
         <NavDrop id="plan" on={tab === 'inbox'}>{head('hafta', 'Planla', 'week')}</NavDrop>
         {head('dunya', 'Dünya', 'globe')}
+        {head('notlar', 'Notlar', 'note')}
         {head('gecikenler', 'Gecikenler', 'flag', late > 0 ? <span className="tab-badge gnav-late">{late}</span> : null)}
       </nav>
       <div className="gtop-end">
