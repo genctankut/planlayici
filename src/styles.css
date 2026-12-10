@@ -1091,7 +1091,11 @@ button:disabled { cursor: not-allowed; }
 .bcol { border-radius: 12px; transition: background .15s, outline-color .15s; outline: 2px dashed transparent; outline-offset: 4px; }
 .bcol.is-over { background: var(--ochre-bg); outline-color: var(--coffee); }
 .btask { cursor: grab; touch-action: manipulation; }
-.btask.is-dragging { cursor: grabbing; box-shadow: 0 8px 20px rgba(59, 42, 30, .18); opacity: .95; }
+.btask { position: relative; }
+.btask.drop-before::before, .btask.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--coffee); pointer-events: none; }
+.btask.drop-before::before { top: -5px; }
+.btask.drop-after::after { bottom: -5px; }
+.btask.is-dragging { cursor: grabbing; box-shadow: 0 8px 20px rgba(59, 42, 30, .18); opacity: 1; background: var(--paper); }
 .prow-mv { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
 .prow-mv:hover, .prow-mv:active { background: var(--sand); color: var(--text); }
 
