@@ -9,6 +9,7 @@ import { WeekList, guessWork } from '../components/WeekList';
 import { dayList, dayTitle, hm, isFollow, isWork, nowHM, WORK } from '../today';
 import type { Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
+import { QuickNote } from '../components/QuickNote';
 import { ModeHint, ModeMini, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
 
 interface Row {
@@ -147,6 +148,8 @@ export function Bugun({ onOpen, onInbox }: { onOpen: (t: Task) => void; onInbox:
         </div>
         {isToday && <WeatherChip />}
       </header>
+
+      {isToday && <QuickNote />}
 
       <div className="psec-row">
         <h2 className="ph2">İş ve toplantılar</h2>

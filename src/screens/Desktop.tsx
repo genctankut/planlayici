@@ -13,6 +13,7 @@ import { useDndMonitor, useDraggable, useDroppable, type DragMoveEvent, type Dra
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
 import { ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
+import { QuickNote } from '../components/QuickNote';
 
 // İş bilgisayarında yanda açık duran Bugün masası:
 // üstte sıradaki toplantı + kaçırma uyarısı + hızlı yakala (Ctrl K), solda saat şeridi,
@@ -272,6 +273,7 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
       <ModeHint mode={mode} onDone={() => setMode(null)} />
 
       <SplitCapture day={day} inputRef={capRef} />
+      <QuickNote compact />
 
       <div className="bgrid">
         <section className="bpanel" aria-label="Bugünün takvimi">

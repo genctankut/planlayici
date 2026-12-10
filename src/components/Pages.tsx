@@ -60,7 +60,7 @@ export function TableEdit({ rows, onChange }: { rows: string[][]; onChange: (row
   );
 }
 export interface Page {
-  id: string; world_id: string; folder_id: string | null; title: string; kind: Kind;
+  id: string; world_id: string | null; folder_id: string | null; title: string; kind: Kind;
   body: string | null; url: string | null; items: Item[]; pinned: boolean; created_at: string; updated_at: string;
   project_id?: string | null;
   claude_new?: boolean;

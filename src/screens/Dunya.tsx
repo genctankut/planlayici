@@ -18,6 +18,7 @@ import { RoutineTime } from '../components/RoutineTime';
 import type { Project, Task, World } from '../types';
 import { Proje } from './Proje';
 import { ago, claude, ClaudeError, loadClaude, type WorldBrief } from '../claude';
+import { CardView } from '../components/CardView';
 
 // Dünya ekranı, Apple Anımsatıcılar gibi: Görevler (liste) · Takvim (hafta/ay/yıl) · Notlar (sayfalar).
 // Sol menüde dünyalar ve açık dünyanın sayfaları; tek "+" ile not, tablo, şablon, klasör ya da proje açılır.
@@ -459,7 +460,9 @@ export function Dunya({ onOpen: openTask }: { onOpen: (t: Task) => void }) {
       {sideSlot ? createPortal(sideNav, sideSlot) : sideNav}
 
       {edit ? (
-        <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={folders} where={world.name} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
+        edit.module === 'card'
+          ? <CardView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} where={world.name} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
+          : <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={folders} where={world.name} onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)} />
       ) : project ? (
         <Proje key={project.id} world={world} project={project} onOpen={onOpen} onChange={(np) => setProjects((ps) => ps.map((x) => (x.id === np.id ? np : x)))} onBack={() => setPid(null)} />
       ) : (
