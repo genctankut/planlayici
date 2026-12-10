@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextEvent, nowHM, shortDay, untilText, WORK } from '../today';
 import type { Task, WorkEvent } from '../types';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { useDndMonitor, useDraggable, useDroppable, type DragMoveEvent, type DragOverEvent } from '@dnd-kit/core';
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
 import { ModeButtons, ModeHint, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
@@ -76,9 +76,15 @@ function Timeline({ events, tasks, isToday }: { events: WorkEvent[]; tasks: Task
   );
 }
 
-function BTask({ t, onOpen, tap }: { t: Task; onOpen: (t: Task) => void; tap: (t: Task) => boolean }) {
+type DropAt = { id: string; after: boolean } | null;
+
+function BTask({ t, onOpen, tap, dropAt }: { t: Task; onOpen: (t: Task) => void; tap: (t: Task) => boolean; dropAt: DropAt }) {
   const { toggleDone } = useStore();
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: 'bt:' + t.id, data: { task: t } });
+  const { attributes, listeners, setNodeRef: dragRef, transform, isDragging } = useDraggable({ id: 'bt:' + t.id, data: { task: t } });
+  // Kart aynı zamanda bırakma yeri: üstüne bırakılınca sıra değişir (ya da öbür sütuna o sıraya geçer).
+  const { setNodeRef: dropRef } = useDroppable({ id: 'btd:' + t.id, data: { task: t }, disabled: isDragging });
+  const setNodeRef = (el: HTMLElement | null) => { dragRef(el); dropRef(el); };
+  const mark = dropAt && dropAt.id === t.id && !isDragging ? (dropAt.after ? ' drop-after' : ' drop-before') : '';
   const fol = isFollow(t);
   const late = !t.done_at && !fol && !!t.scheduled_date && t.scheduled_date < today();
   const soon = !t.done_at && !fol && !isWork(t) && t.time_of_day && t.time_of_day.slice(0, 5) >= nowHM() && t.time_of_day.slice(0, 5) <= addMin(nowHM(), 120);
@@ -87,8 +93,8 @@ function BTask({ t, onOpen, tap }: { t: Task; onOpen: (t: Task) => void; tap: (t
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      title="Tutup öbür sütuna sürükleyerek İş ↔ diğer dünya değiştir"
-      className={'btask' + (t.done_at ? ' is-done' : '') + modeClass(t) + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '')}
+      title="Tutup sürükle: listede yukarı/aşağı sırala ya da öbür sütuna at (İş ↔ diğer dünya)"
+      className={'btask' + (t.done_at ? ' is-done' : '') + modeClass(t) + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '') + mark}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 30, position: 'relative' } : undefined}
     >
       <button type="button" className="checkbox" aria-pressed={!!t.done_at || fol} aria-label={t.done_at ? 'Geri al' : fol ? 'Takip ediliyor: dokun, tamamen kapat' : 'Tamamlandı'} onClick={() => toggleDone(t)} title={fol ? 'Takip ediliyor. Cevap gelince turuncu tike dokun: tamamen kapanır' : undefined}>
@@ -145,21 +151,8 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   const { tasks, events } = useStore();
   const { drag } = useSide();
   const move = useMoveWorld();
+  const { update } = useStore();
   const [pick, setPick] = useState<Task | null>(null);
-
-  // İş ↔ Diğer dünyalar: İş'e bırakılırsa dünya İş olur; Diğer'e bırakılırsa hangi dünya olduğu sorulur.
-  useEffect(() => {
-    drag.current = {
-      end: (e) => {
-        const t = e.active.data.current?.task as Task | undefined;
-        const to = e.over?.id;
-        if (!t || !to) return;
-        if (to === 'bcol:work' && !isWork(t)) void move(t, WORK);
-        if (to === 'bcol:life' && (isWork(t) || !t.area)) setPick(t);
-      }
-    };
-    return () => { drag.current = {}; };
-  }, [drag, move]);
   const t0 = today();
   // Gezilen gün (oklarla önceki/sonraki güne geçilir)
   const [day, setDay] = useState(t0);
@@ -168,6 +161,70 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
   const list = dayList(tasks, day);
   const work = list.filter(isWork);
   const life = list.filter((t) => !isWork(t));
+
+  // Sürüklerken kartın üstüne mi altına mı bırakılacağı (ince çizgi gösterilir)
+  const [dropAt, setDropAt] = useState<DropAt>(null);
+  const calcDrop = (e: DragMoveEvent | DragOverEvent): DropAt => {
+    const over = e.over;
+    const a = e.active.rect.current.translated;
+    if (!over || !a || !String(over.id).startsWith('btd:')) return null;
+    const id = String(over.id).slice(4);
+    if ('bt:' + id === e.active.id) return null;
+    return { id, after: a.top + a.height / 2 > over.rect.top + over.rect.height / 2 };
+  };
+  useDndMonitor({
+    onDragMove: (e) => {
+      const d = calcDrop(e);
+      setDropAt((p) => (p?.id === d?.id && p?.after === d?.after ? p : d));
+    },
+    onDragEnd: () => setDropAt(null),
+    onDragCancel: () => setDropAt(null)
+  });
+
+  // Sütun içinde sıralama: listeyi yeniden diz, sırayı day_order'a 10'ar arayla yaz (Planla ile aynı alan).
+  const reorder = (t: Task, col: Task[], targetId: string | null, after: boolean) => {
+    const rest = col.filter((x) => x.id !== t.id);
+    let i = targetId ? rest.findIndex((x) => x.id === targetId) : -1;
+    i = i < 0 ? rest.length : i + (after ? 1 : 0);
+    rest.splice(i, 0, t);
+    rest.forEach((x, n) => {
+      const o = (n + 1) * 10;
+      if (x.day_order !== o) void update(x.id, { day_order: o });
+    });
+  };
+
+  // Kartın üstüne bırakılırsa: aynı sütundaysa sıra değişir; öbür sütundaysa dünya değişir ve o sıraya girer.
+  // Sütunun boş yerine bırakılırsa: İş'e → dünya İş olur; Diğer'e → hangi dünya olduğu sorulur.
+  const ref = useRef({ work, life });
+  ref.current = { work, life };
+  useEffect(() => {
+    drag.current = {
+      end: (e) => {
+        const t = e.active.data.current?.task as Task | undefined;
+        const to = e.over?.id ? String(e.over.id) : '';
+        if (!t || !to) return;
+        const { work, life } = ref.current;
+        if (to.startsWith('btd:')) {
+          const target = e.over!.data.current?.task as Task | undefined;
+          if (!target || target.id === t.id) return;
+          const a = e.active.rect.current.translated;
+          const after = !!a && a.top + a.height / 2 > e.over!.rect.top + e.over!.rect.height / 2;
+          const toWork = isWork(target);
+          if (toWork === isWork(t)) return reorder(t, toWork ? work : life, target.id, after);
+          if (toWork) {
+            void move(t, WORK);
+            return reorder(t, work, target.id, after);
+          }
+          reorder(t, life, target.id, after);
+          return setPick(t);
+        }
+        if (to === 'bcol:work' && !isWork(t)) void move(t, WORK);
+        if (to === 'bcol:life' && (isWork(t) || !t.area)) setPick(t);
+      }
+    };
+    return () => { drag.current = {}; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag, move, update]);
   const open = list.filter((t) => !t.done_at && !isFollow(t)).length;
   const next = isToday ? nextEvent(events) : null;
   const miss = isToday ? missAlert(tasks) : null;
@@ -229,13 +286,13 @@ export function DesktopToday({ onOpen }: { onOpen: (t: Task) => void }) {
             <DropCol id="bcol:work">
               <h3 className="bcol-h"><i className="bsw bsw-work" /> İş</h3>
               {work.length === 0 && <p className="muted small">İş görevi yok.</p>}
-              {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
+              {work.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} dropAt={dropAt} />)}
               <AddRow work day={day} />
             </DropCol>
             <DropCol id="bcol:life">
               <h3 className="bcol-h"><i className="bsw bsw-life" /> Diğer dünyalar</h3>
               {life.length === 0 && <p className="muted small">{isToday ? 'Bugün' : 'Bu gün'} başka dünyadan iş yok.</p>}
-              {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} />)}
+              {life.map((t) => <BTask key={t.id} t={t} onOpen={onOpen} tap={tap} dropAt={dropAt} />)}
               <AddRow work={false} day={day} />
             </DropCol>
           </div>

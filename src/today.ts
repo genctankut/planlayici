@@ -12,9 +12,14 @@ export const nowHM = () => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
+// Sıra: bitenler sonda; elle sıralanmışlar (day_order, Bugün ve Planla'da sürükleyerek) önce; sonra saat.
 export function sortTasks(list: Task[]): Task[] {
   return [...list].sort(
-    (a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99')
+    (a, b) =>
+      Number(!!a.done_at) - Number(!!b.done_at) ||
+      (a.day_order ?? 1e12) - (b.day_order ?? 1e12) ||
+      (a.time_of_day || '99').localeCompare(b.time_of_day || '99') ||
+      a.created_at.localeCompare(b.created_at)
   );
 }
 
