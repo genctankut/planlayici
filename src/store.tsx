@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { claude, ClaudeError } from './claude';
 import { supabase } from './supabase';
 import type { Bucket, Recurrence, Task, WorkEvent, World } from './types';
-import { DEFAULT_WORLDS, guessWorld } from './types';
+import { DEFAULT_WORLDS, guessWorld, timeFromText } from './types';
 import { addDays, iso, parse, today } from './dates';
 import { datesToGenerate } from './recurrence';
 
@@ -74,6 +74,8 @@ const HORIZON = 13; // tekrarlayanlar 2 hafta ileriye üretilir
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const tasksRef = useRef<Task[]>([]);
+  tasksRef.current = tasks;
   const [recurrences, setRecurrences] = useState<Recurrence[]>([]);
   const [allEvents, setEvents] = useState<WorkEvent[]>([]);
   const [hiddenEvents, setHidden] = useState<HiddenEvent[]>([]);
@@ -225,13 +227,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [reload]);
 
   const add = useCallback(async (n: NewTask) => {
+    // Başlıkta saat yazılıysa (ör. "20:30 RTS Hyrox") saati alana al; tarihliyse takvime girer.
+    const tt = n.scheduled_date && !n.time_of_day ? timeFromText(n.title) : null;
     const row = {
-      title: n.title,
+      title: tt ? tt.title : n.title,
       bucket: n.bucket,
       scheduled_date: n.scheduled_date ?? null,
       area: n.area ?? (n.bucket === 'inbox' ? null : guessWorld(n.title, worlds.map((w) => w.name))),
       link: n.link ?? null,
-      time_of_day: n.time_of_day ?? null,
+      time_of_day: n.time_of_day ?? (tt ? tt.time : null),
       ...(n.plan_week ? { plan_week: n.plan_week } : {}),
       ...(n.w_plan ? { w_plan: true } : {}),
       ...(n.project_id ? { project_id: n.project_id, due_date: n.due_date ?? null } : {}),
@@ -249,7 +253,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return data as Task;
   }, [classify, worlds]);
 
-  const update = useCallback(async (id: string, patch: Partial<Task>) => {
+  const update = useCallback(async (id: string, patch0: Partial<Task>) => {
+    // Başlık değişti ya da güne kondu, saat alanı boş ama başlıkta saat var: saati al.
+    let patch = patch0;
+    const cur = tasksRef.current.find((t) => t.id === id);
+    if (cur && (patch.title !== undefined || patch.scheduled_date) && !('time_of_day' in patch) && !cur.time_of_day) {
+      const tt = timeFromText(patch.title ?? cur.title);
+      if (tt && (patch.scheduled_date ?? cur.scheduled_date)) patch = { ...patch, title: tt.title, time_of_day: tt.time };
+    }
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     const { error } = await supabase.from('plan_tasks').update(patch).eq('id', id);
     if (error) setError(error.message);

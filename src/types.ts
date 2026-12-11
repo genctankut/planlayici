@@ -81,3 +81,25 @@ export function guessWorld(text: string, worlds: string[]): string | null {
   const hit = WORLD_ALIASES.find((a) => a.re.test(text) && worlds.includes(a.world));
   return hit ? hit.world : null;
 }
+
+// Başlıkta yazılı saat: "20:30 RTS Hyrox", "Nakış'a yaz. saat 09:00", "saat 9'da", "saat 14.15".
+// Saati alır, başlıktan çıkarır. "14.12" gibi tarihle karışmasın diye noktalı saat yalnız "saat" kelimesiyle.
+export function timeFromText(text: string): { time: string; title: string } | null {
+  const pats: RegExp[] = [
+    /(?:\bsaat\s*|\bsa\.?\s*)?(?<![\d.:/])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:'?\s?(?:de|da|te|ta|den|dan)\b)?/iu,
+    /\bsaat\s*([01]?\d|2[0-3])\.([0-5]\d)(?!\d)(?:'?\s?(?:de|da|te|ta|den|dan)\b)?/iu,
+    /\bsaat\s*([01]?\d|2[0-3])(?![\d.:])(?:'?\s?(?:de|da|te|ta|den|dan)\b)?/iu
+  ];
+  for (const re of pats) {
+    const m = text.match(re);
+    if (!m) continue;
+    const time = `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
+    const title = (text.slice(0, m.index) + ' ' + text.slice(m.index! + m[0].length))
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([.,;:!?])/g, '$1')
+      .replace(/^[\s.,;:\-–]+|[\s.,;:\-–]+$/g, '')
+      .trim();
+    return { time, title: title || text.trim() };
+  }
+  return null;
+}
