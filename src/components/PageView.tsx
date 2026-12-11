@@ -147,10 +147,30 @@ const slashHits = (q: string) => ADD.filter((a) => !q || trLow(a.l + ' ' + a.d).
 // Telefonda klavyenin üstünde duran kısa çubuk
 const BAR: AddKey[] = ['h', 'ul', 'todo', 'table', 'file'];
 
-export function PageView({ page, folders, where, onSave, onDelete, onClose, templates = true }: {
+// Bloktaki seçili metin ya da imlecin olduğu satır; yoksa bloğun ilk dolu satırı (nottan görev yapmak için).
+function lineOf(b: Block, el: Element | null): string {
+  const a = el as HTMLTextAreaElement | HTMLInputElement | null;
+  if (a && 'value' in a && typeof a.selectionStart === 'number' && a.closest('#b-' + b.id)) {
+    const v = a.value, st = a.selectionStart ?? 0, en = a.selectionEnd ?? st;
+    if (en > st) return v.slice(st, en).trim();
+    const ls = v.lastIndexOf('\n', st - 1) + 1; let le = v.indexOf('\n', st); if (le < 0) le = v.length;
+    if (v.slice(ls, le).trim()) return v.slice(ls, le).trim();
+  }
+  const first = (xs: string[]) => xs.map((x) => x.trim()).find(Boolean) || '';
+  if (b.type === 'text' || b.type === 'h' || b.type === 'callout') return first(b.v.split('\n'));
+  if (b.type === 'ul') return first(b.items);
+  if (b.type === 'todo') return first(b.items.filter((i) => !i.done).map((i) => i.t));
+  return '';
+}
+
+export function PageView({ page, folders, where, onSave, onDelete, onClose, onTask, templates = true }: {
   page: Page; folders: Folder[]; where: string; templates?: boolean;
   onSave: (p: Page) => void; onDelete: (p: Page) => void; onClose: () => void;
+  /** Verilirse blok menüsünde "Görev yap": seçili metin ya da satır göreve dönüşür (proje notları). */
+  onTask?: (text: string) => void;
 }) {
+  const sel = useRef('');
+  const [made, setMade] = useState<string | null>(null);
   const [title, setTitle] = useState(page.title);
   const [blocks, setBlocks] = useState<Block[]>(() => blocksOf(page));
   const [folder, setFolder] = useState(page.folder_id);
@@ -469,9 +489,12 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, temp
             <div className="pv-gut">
               <button type="button" className="pv-gbtn" aria-label="Altına ekle" title="Altına ekle" onClick={() => setAdding(adding === i ? null : i)}><Icon name="plus" size={14} /></button>
               <span className="wdots-w">
-                <button type="button" className="pv-gbtn" aria-label="Blok seçenekleri" onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }}><Icon name="grip" size={14} /></button>
+                <button type="button" className="pv-gbtn" aria-label="Blok seçenekleri" onPointerDown={() => { sel.current = lineOf(b, document.activeElement); }} onClick={(e) => { e.stopPropagation(); setMenu(menu === b.id ? null : b.id); }}><Icon name="grip" size={14} /></button>
                 {menu === b.id && (
                   <span className="wmenu wmenu-l" role="menu" onClick={(e) => e.stopPropagation()}>
+                    {onTask && (sel.current || lineOf(b, null)) && (
+                      <button type="button" onClick={() => { const t = sel.current || lineOf(b, null); onTask(t); setMade(t); setMenu(null); setTimeout(() => setMade(null), 2500); }}>Görev yap: “{(sel.current || lineOf(b, null)).slice(0, 28)}”</button>
+                    )}
                     {i > 0 && <button type="button" onClick={() => { move(i, -1); setMenu(null); }}>Yukarı taşı</button>}
                     {i < blocks.length - 1 && <button type="button" onClick={() => { move(i, 1); setMenu(null); }}>Aşağı taşı</button>}
                     <button type="button" onClick={() => { setAdding(i); setMenu(null); }}>Altına ekle</button>
@@ -489,6 +512,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, temp
           <button type="button" className="pv-plus" onClick={() => setAdding(blocks.length - 1)}><Icon name="plus" size={15} /> Ekle: tablo, liste, fotoğraf…</button>
         )}
         <div className="pv-tail" onClick={tapEnd} aria-hidden="true" />
+        {made && <div className="pv-toast" role="status">Görev oldu: {made}</div>}
       </div>
       <input ref={fileIn} type="file" hidden onChange={gotFile} aria-label="Fotoğraf ya da dosya seç" />
 
