@@ -237,12 +237,26 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     setPages((ps) => ps.filter((x) => x.id !== p.id));
     await supabase.from('plan_pages').delete().eq('id', p.id);
   };
-  const openFrom = (id: string) => { const p = pages.find((x) => x.id === id); if (p) { setTab('notlar'); setEdit(p); } };
+  /** Göreve bağlı not: varsa açılır, yoksa görev adıyla yeni not açılır ve göreve bağlanır. */
+  const taskNote = async (t: Task) => {
+    const ex = t.from_page_id && pages.find((x) => x.id === t.from_page_id);
+    if (ex) return setEdit(ex);
+    const blocks = moduleBlocks(BASICS.find((b) => b.id === 'note')!, false);
+    const f = flatten(blocks);
+    const { data, error } = await supabase.from('plan_pages')
+      .insert({ world_id: world.id, project_id: project.id, title: t.title, kind: 'note', module: 'note', blocks, items: f.items, body: f.body || null })
+      .select().single();
+    if (error) return setErr(error.message);
+    setPages((ps) => [data as Page, ...ps]);
+    await update(t.id, { from_page_id: (data as Page).id });
+    setEdit(data as Page);
+  };
 
   if (edit) return (
     <PageView key={edit.id} page={pages.find((p) => p.id === edit.id) || edit} folders={[]} where={`${world.name} / ${project.name}`}
       onSave={savePage} onDelete={deletePage} onClose={() => setEdit(null)}
-      onTask={(text) => addTask(text, open, { from_page_id: edit.id })} />
+      onTask={(text) => addTask(text, open, { from_page_id: edit.id })}
+      links={pt.filter((t) => t.from_page_id === edit.id).map((t) => ({ label: 'Görev: ' + t.title, onClick: () => { setTab('adim'); onOpen(t); } }))} />
   );
 
   const taskRow = (t: Task, list: Task[], i: number) => {
@@ -255,7 +269,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         <button type="button" className="jtk2-x" onClick={() => onOpen(t)}>{t.title}</button>
         <span className="jtk2-m">
           {lk && dep && <span className="pchip jlock"><Icon name="lock" size={11} /> Önce: {dep.title}</span>}
-          {t.from_page_id && <button type="button" className="pchip-btn jfrom" onClick={() => openFrom(t.from_page_id!)}><Icon name="note" size={11} /> Nottan</button>}
+          <button type="button" className={'pchip-btn jfrom' + (t.from_page_id ? '' : ' jfrom-new')} title={t.from_page_id ? 'Bağlı notu aç' : 'Bu göreve not aç'} onClick={() => taskNote(t)}><Icon name="note" size={11} /> {t.from_page_id ? 'Not' : '+ Not'}</button>
           <span className={'pchip' + (t.scheduled_date === t0 ? ' jtoday' : '')}>{whereChip(t)}</span>
           {!t.done_at && t.bucket === 'project' && !lk && <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => toPlan(t)}>Planla’ya at</button>}
           {!t.done_at && prev && !t.depends_on && <button type="button" className="icon-btn" title="Öncekine bağla: o bitmeden bu başlamasın" aria-label="Öncekine bağla" onClick={() => update(t.id, { depends_on: prev.id })}><Icon name="lock" size={13} /></button>}
@@ -522,9 +536,17 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         <section className="jnotes">
           <div className="wbox">
             <div className="jsec-h"><h3 className="wbox-h">Notlar</h3><button type="button" className="btn btn-primary bbtn-sm" onClick={newPage}><Icon name="plus" size={13} /> Yeni not</button></div>
-            <p className="muted small">Notta bir satırın solundaki tutamaca dokun: “Görev yap” o satırı açık adıma görev yapar. Görevdeki “Nottan” seni nota geri getirir.</p>
+            <p className="muted small">Notta bir satırın solundaki tutamaca dokun: “Görev yap” o satırı açık adıma görev yapar. Görevdeki “Not” düğmesi göreve bağlı notu açar; nottaki “Görev:” seni göreve geri götürür.</p>
             <div className="wgrid">
-              {pages.map((p) => <PageCard key={p.id} p={p} onOpen={setEdit} onToggle={(pg, k) => savePage({ ...pg, items: pg.items.map((i, j) => (j === k ? { ...i, done: !i.done } : i)) })} />)}
+              {pages.map((p) => {
+                const lt = pt.filter((t) => t.from_page_id === p.id);
+                return (
+                  <div key={p.id} className="jpg-w">
+                    <PageCard p={p} onOpen={setEdit} onToggle={(pg, k) => savePage({ ...pg, items: pg.items.map((i, j) => (j === k ? { ...i, done: !i.done } : i)) })} />
+                    {lt.map((t) => <button key={t.id} type="button" className="pchip-btn jpg-t" onClick={() => onOpen(t)}><Icon name="check" size={11} /> Görev: {t.title}</button>)}
+                  </div>
+                );
+              })}
             </div>
             {!pages.length && <p className="muted small">Toplantı notu, araştırma, liste, tablo… Notlar ekranındaki aynı bloklar.</p>}
           </div>
