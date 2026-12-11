@@ -32,6 +32,9 @@ export interface Task {
   day_part?: DayPart | null; // hafta içi bölüm (saat yoksa); saat varsa saat belirler
   day_order?: number | null; // gün içinde elle sıra
   quick?: boolean; // "5 dk işi" işareti (Bugün)
+  step_id?: string | null; // projenin ana adımı
+  depends_on?: string | null; // bu görev bitmeden başlanamaz
+  from_page_id?: string | null; // doğduğu not
 }
 
 export interface Project {
@@ -41,6 +44,27 @@ export interface Project {
   start_date: string | null;
   end_date: string | null;
   archived: boolean;
+  goal?: string | null;
+  done_crit?: string | null;
+  status?: ProjectGroup;
+  wait_reason?: string | null;
+  done_on?: string | null;
+  decisions?: Decision[];
+  resources?: Resource[];
+}
+export type ProjectGroup = 'devam' | 'sira' | 'bekle' | 'bitti';
+export interface Decision { what: string; why: string; date: string }
+export interface Resource { type: string; title: string; url: string }
+export type StepStatus = 'Araştırılıyor' | 'Planlandı' | 'Yapılıyor' | 'Kontrol' | 'Tamam';
+export interface Step {
+  id: string;
+  project_id: string;
+  title: string;
+  status: StepStatus;
+  due_date: string | null;
+  done_crit: string | null;
+  sort_order: number;
+  done_at: string | null;
 }
 
 export interface World {

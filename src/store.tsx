@@ -26,6 +26,9 @@ export interface NewTask {
   due_date?: string | null;
   plan_week?: string | null;
   w_plan?: boolean;
+  step_id?: string | null;
+  depends_on?: string | null;
+  from_page_id?: string | null;
 }
 
 interface Store {
@@ -239,6 +242,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...(n.plan_week ? { plan_week: n.plan_week } : {}),
       ...(n.w_plan ? { w_plan: true } : {}),
       ...(n.project_id ? { project_id: n.project_id, due_date: n.due_date ?? null } : {}),
+      ...(n.step_id ? { step_id: n.step_id } : {}),
+      ...(n.depends_on ? { depends_on: n.depends_on } : {}),
+      ...(n.from_page_id ? { from_page_id: n.from_page_id } : {}),
       waiting_since: n.bucket === 'waiting' ? today() : null,
       sort_order: Date.now() / 1e6,
       source: 'app'
