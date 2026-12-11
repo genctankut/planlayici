@@ -27,6 +27,11 @@ export function projPct(steps: Step[], tasks: Task[]): number {
   return act.length ? Math.round((100 * act.filter((t) => t.done_at).length) / act.length) : 0;
 }
 export const openStep = (steps: Step[]): Step | null => sortSteps(steps).find((s) => s.status !== 'Tamam') || null;
+/** Açık adımlar: sıradaki (ilk bitmemiş) adım + Tankut'un elle açtığı (Yapılıyor/Kontrol) adımlar. Aynı anda birden çok adım ilerleyebilir. */
+export const openSteps = (steps: Step[]): Step[] => {
+  const first = openStep(steps);
+  return sortSteps(steps).filter((s) => s.status !== 'Tamam' && (s === first || s.status === 'Yapılıyor' || s.status === 'Kontrol'));
+};
 export const isLate = (s: Step) => s.status !== 'Tamam' && !!s.due_date && s.due_date < today();
 export const lateDays = (s: Step) => (s.due_date ? -daysBetween(today(), s.due_date) : 0);
 export const isLocked = (t: Task, all: Task[]) => !!t.depends_on && !t.done_at && !!all.find((x) => x.id === t.depends_on && !x.done_at);

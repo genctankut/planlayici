@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { Icon } from '../components/Icon';
 import { addDays, daysBetween, today } from '../dates';
 import { claude } from '../claude';
-import { blocksOf, fmt, GROUPS, groupOf, isLate, lateDays, openStep, projPct, sortSteps, stepPct } from '../projects';
+import { blocksOf, fmt, GROUPS, groupOf, isLate, lateDays, openStep, openSteps, projPct, sortSteps, stepPct } from '../projects';
 import type { Project, ProjectGroup, Step, Task } from '../types';
 import { Proje, StatusTag } from './Proje';
 
@@ -61,7 +61,7 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
       <button key={p.id} type="button" className="jpc" onClick={() => setSel(p.id)}>
         <span className="jpc-w0">{w?.name}{p.end_date ? ' · bitiş ' + fmt(p.end_date) : ''}</span>
         <b className="jpc-n">{p.name}</b>
-        {o ? <span className="jpc-s">Adım {st.indexOf(o) + 1}/{st.length}: <b>{o.title}</b> <StatusTag s={o.status} /></span> : <span className="jpc-s muted">{st.length ? 'Tüm adımlar tamam' : 'Ana adımlar yazılmadı'}</span>}
+        {o ? <span className="jpc-s">Adım {st.indexOf(o) + 1}/{st.length}: <b>{o.title}</b> <StatusTag s={o.status} />{openSteps(st).length > 1 && <span className="muted"> +{openSteps(st).length - 1} açık adım</span>}</span> : <span className="jpc-s muted">{st.length ? 'Tüm adımlar tamam' : 'Ana adımlar yazılmadı'}</span>}
         <span className="jpc-p"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></span>
         {line}
       </button>
@@ -109,7 +109,7 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
           <div className="jweek-k">Haftalık bakış{new Date().getDay() === 0 ? ' · bugün Pazar' : ''}</div>
           <div className="jweek-t">{active.length} proje devam ediyor{allBlocks.length ? `, ${allBlocks.length} tıkanıklık var` : ', tıkanıklık yok'}</div>
           <ul>
-            {active.map((p) => { const o = openStep(stepsOf(p)); return <li key={p.id}>{p.name}: {o ? <>açık adım <b>{o.title}</b>, %{stepPct(o, tasksOf(p))}{o.due_date ? ', ' + fmt(o.due_date) : ''}</> : 'adım yok'}</li>; })}
+            {active.map((p) => { const os = openSteps(stepsOf(p)); return <li key={p.id}>{p.name}: {os.length ? os.map((o, k) => <span key={o.id}>{k ? '; ' : 'açık adım '}<b>{o.title}</b>, %{stepPct(o, tasksOf(p))}{o.due_date ? ', ' + fmt(o.due_date) : ''}</span>) : 'adım yok'}</li>; })}
             {allBlocks.slice(0, 4).map((b, k) => <li key={'b' + k}>{b.text}</li>)}
             {projects.filter((p) => groupOf(p) === 'sira').map((p) => <li key={p.id}>Sırada: {p.name}{p.start_date ? ', ' + fmt(p.start_date) + ' başlıyor' : ''}</li>)}
           </ul>

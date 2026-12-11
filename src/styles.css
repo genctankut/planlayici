@@ -1676,3 +1676,4 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 }
 .app-wide .screen.jprojs { max-width: 1400px; width: 100%; }
 .jtk2-m .pchip { align-self: center; }
+.jgen-step { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }

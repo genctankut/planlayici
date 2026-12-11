@@ -8,7 +8,7 @@ import { BASICS } from '../modules';
 import { addDays, DAY_SHORT, daysBetween, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { claude } from '../claude';
 import {
-  blocksOf, fmt, GROUPS, isLate, isLocked, lateDays, openStep, projPct, RES_TYPES, sortSteps, STATUSES, stepPct, stepTasks, whereChip
+  blocksOf, fmt, GROUPS, isLate, isLocked, lateDays, openStep, openSteps, projPct, RES_TYPES, sortSteps, STATUSES, stepPct, stepTasks, whereChip
 } from '../projects';
 import type { Decision, Project, ProjectGroup, Resource, Step, StepStatus, Task, World } from '../types';
 
@@ -103,6 +103,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   const ordered = sortSteps(steps);
   const open = openStep(steps);
   const openIdx = open ? ordered.indexOf(open) : -1;
+  const opens = openSteps(steps);
   const pct = projPct(steps, pt);
   const blocks = blocksOf(steps, pt);
   const group: ProjectGroup = project.status || 'devam';
@@ -280,7 +281,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
 
   const stepCard = (s: Step, i: number) => {
     const done = s.status === 'Tamam';
-    const isOpen = s === open;
+    const isOpen = opens.includes(s);
     const ts = stepTasks(s, pt);
     const sp = stepPct(s, pt);
     const editing = editStep === s.id;
@@ -290,7 +291,8 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         <div className="jsc">
           <div className="jsh"><b className="jst-t">{s.title}</b><StatusTag s={s.status} />{s.due_date && <span className="jsd">{fmt(s.due_date)}</span>}
             <button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button></div>
-          {!done && i > openIdx && openIdx >= 0 && <p className="jcrit"><Icon name="lock" size={12} /> Önce “{ordered[i - 1].title}” bitmeli{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
+          {!done && <p className="jcrit">Henüz açılmadı{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
+          {!done && <span className="jacts"><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => saveStep(s, { status: 'Yapılıyor' })}><Icon name="unlock" size={13} /> Bu adımı da aç</button></span>}
           {done && s.done_crit && <p className="jcrit"><Icon name="check" size={12} /> {s.done_crit}</p>}
           {done && ts.length > 0 && <p className="jcrit">{ts.filter((t) => t.done_at).length} görev yapıldı</p>}
           {editing && stepEditor(s)}
@@ -413,8 +415,8 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         </div>
         <div className="jbig">
           <div><span className="muted small">Proje ilerlemesi</span><div className="jbig-r"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></div></div>
-          {open && <div><span className="muted small">Açık adım: {open.title}</span><div className="jbig-r"><span className="pbar-tr jbar-s"><i style={{ width: stepPct(open, pt) + '%' }} /></span><b>%{stepPct(open, pt)}</b></div></div>}
-          {steps.length > 0 && <span className="muted small">Adım {open ? openIdx + 1 : steps.length}/{steps.length}</span>}
+          {opens.map((o) => <div key={o.id}><span className="muted small">Açık adım: {o.title}</span><div className="jbig-r"><span className="pbar-tr jbar-s"><i style={{ width: stepPct(o, pt) + '%' }} /></span><b>%{stepPct(o, pt)}</b></div></div>)}
+          {steps.length > 0 && <span className="muted small">{steps.filter((x) => x.status === 'Tamam').length}/{steps.length} adım bitti</span>}
         </div>
       </div>
 
@@ -435,10 +437,12 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
           </div>
           <div className="jcols">
             <div className="wbox">
-              <h3 className="wbox-h">Açık adım</h3>
+              <h3 className="wbox-h">{opens.length > 1 ? `Açık adımlar (${opens.length})` : 'Açık adım'}</h3>
               {open ? (<>
-                <div className="jsh"><b className="jst-t">{open.title}</b><StatusTag s={open.status} />{open.due_date && <span className={'jsd' + (isLate(open) ? ' is-late' : '')}>{fmt(open.due_date)}</span>}</div>
-                {stepTasks(open, pt).filter((t) => !t.done_at && !isLocked(t, pt)).slice(0, 4).map((t) => <div key={t.id} className="jli"><Icon name="check" size={12} /> <span>{t.title}</span><span className="pchip">{whereChip(t)}</span></div>)}
+                {opens.map((o) => (<div key={o.id} className="jgen-step">
+                  <div className="jsh"><b className="jst-t">{o.title}</b><StatusTag s={o.status} />{o.due_date && <span className={'jsd' + (isLate(o) ? ' is-late' : '')}>{fmt(o.due_date)}</span>}</div>
+                  {stepTasks(o, pt).filter((t) => !t.done_at && !isLocked(t, pt)).slice(0, 3).map((t) => <div key={t.id} className="jli"><Icon name="check" size={12} /> <span>{t.title}</span><span className="pchip">{whereChip(t)}</span></div>)}
+                </div>))}
                 <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setTab('adim')}>Adımlara git</button>
               </>) : steps.length ? <p className="muted small">Tüm adımlar tamam.</p> : (
                 <><p className="muted small">Önce 3-7 ana adım yaz; görevlere bölme sonra.</p><button type="button" className="btn btn-primary bbtn-sm" onClick={() => setTab('adim')}>Ana adımları yaz</button></>
