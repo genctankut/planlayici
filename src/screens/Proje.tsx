@@ -137,13 +137,38 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     for (const t of stepTasks(s, pt)) update(t.id, { step_id: null });
     await supabase.from('plan_project_steps').delete().eq('id', s.id);
   };
-  const moveStep = (s: Step, dir: -1 | 1) => {
-    const i = ordered.indexOf(s), j = i + dir;
-    if (j < 0 || j >= ordered.length) return;
-    const o = ordered[j];
-    saveStep(s, { sort_order: o.sort_order });
-    saveStep(o, { sort_order: s.sort_order });
+  /** Adım sırası: adımı yeni yerine koyar, sıra 1..n olarak kaydedilir. Görev bağımlılığı ters düşerse uyarır. */
+  const placeStep = (s: Step, to: number) => {
+    const from = ordered.indexOf(s);
+    if (from < 0 || to < 0 || to >= ordered.length || to === from) return;
+    const next = [...ordered];
+    next.splice(from, 1);
+    next.splice(to, 0, s);
+    next.forEach((x, k) => { if (x.sort_order !== k + 1) saveStep(x, { sort_order: k + 1 }); });
+    const pos = new Map(next.map((x, k) => [x.id, k]));
+    const clash = pt.find((t) => {
+      const dep = t.depends_on && pt.find((x) => x.id === t.depends_on);
+      return t.step_id && dep && dep.step_id && (pos.get(dep.step_id) ?? -1) > (pos.get(t.step_id) ?? -1);
+    });
+    if (clash) flash(`Dikkat: “${clash.title}”, sonraki bir adımdaki göreve bağlı`);
   };
+  const moveStep = (s: Step, dir: -1 | 1) => placeStep(s, ordered.indexOf(s) + dir);
+  const [dragStep, setDragStep] = useState<string | null>(null);
+  const [overStep, setOverStep] = useState<string | null>(null);
+  const dragProps = (s: Step, i: number) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { setDragStep(s.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', s.id); } catch { /* yok */ } },
+    onDragOver: (e: React.DragEvent) => { if (dragStep) { e.preventDefault(); setOverStep(s.id); } },
+    onDragLeave: () => setOverStep((x) => (x === s.id ? null : x)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); const d = ordered.find((x) => x.id === dragStep); if (d) placeStep(d, i); setDragStep(null); setOverStep(null); },
+    onDragEnd: () => { setDragStep(null); setOverStep(null); }
+  });
+  const arrows = (s: Step, i: number) => (
+    <span className="jarrows">
+      <button type="button" className="icon-btn" aria-label="Yukarı taşı" title="Yukarı taşı" disabled={i === 0} onClick={() => moveStep(s, -1)}>↑</button>
+      <button type="button" className="icon-btn" aria-label="Aşağı taşı" title="Aşağı taşı" disabled={i === ordered.length - 1} onClick={() => moveStep(s, 1)}>↓</button>
+    </span>
+  );
   /** Tarih kaydırma: bu adım ve sonrakiler aynı gün kadar kayar (proje bitişi de). */
   const shift = (s: Step, all: boolean) => {
     const target = addDays(t0, 3);
@@ -300,11 +325,11 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     const sp = stepPct(s, pt);
     const editing = editStep === s.id;
     if (!isOpen) return (
-      <div key={s.id} className={'jstp' + (done ? ' is-done' : ' is-fut')}>
+      <div key={s.id} className={'jstp' + (done ? ' is-done' : ' is-fut') + (overStep === s.id ? ' is-over' : '')} {...dragProps(s, i)}>
         <span className="jnum">{done ? <Icon name="check" size={14} /> : i + 1}</span>
         <div className="jsc">
           <div className="jsh"><b className="jst-t">{s.title}</b><StatusTag s={s.status} />{s.due_date && <span className="jsd">{fmt(s.due_date)}</span>}
-            <button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button></div>
+            {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button></div>
           {!done && <p className="jcrit">Henüz açılmadı{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
           {!done && <span className="jacts"><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => saveStep(s, { status: 'Yapılıyor' })}><Icon name="unlock" size={13} /> Bu adımı da aç</button></span>}
           {done && s.done_crit && <p className="jcrit"><Icon name="check" size={12} /> {s.done_crit}</p>}
@@ -314,7 +339,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
       </div>
     );
     return (
-      <div key={s.id} className="jstp is-open">
+      <div key={s.id} className={'jstp is-open' + (overStep === s.id ? ' is-over' : '')} {...dragProps(s, i)}>
         <span className="jnum">{i + 1}</span>
         <div className="jsc">
           <span className="jopen-k">Açık adım</span>
@@ -324,7 +349,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
               {STATUSES.filter((x) => x !== 'Tamam').map((x) => <option key={x}>{x}</option>)}
             </select>
             {s.due_date && <span className={'jsd' + (isLate(s) ? ' is-late' : '')}>{fmt(s.due_date)}</span>}
-            <button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button>
+            {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button>
           </div>
           {editing && stepEditor(s)}
           {s.done_crit && <p className="jcrit"><Icon name="flag" size={12} /> <b>Tamam ölçüsü:</b> {s.done_crit}</p>}

@@ -1681,3 +1681,7 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .pv-link { flex: none; flex-direction: row !important; min-height: 32px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
 .jpg-w { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .jpg-t { align-self: flex-start; display: inline-flex; gap: 4px; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jarrows { display: inline-flex; gap: 2px; }
+.jarrows .icon-btn { font-size: 15px; font-weight: 700; color: var(--muted); }
+.jstp[draggable=true] .jnum { cursor: grab; }
+.jstp.is-over .jsc { outline: 2px dashed var(--coffee); outline-offset: 2px; }
