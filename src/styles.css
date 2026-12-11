@@ -1370,6 +1370,35 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .nt-wrow .nt-fb { flex: 1; min-width: 0; }
 .nt-tog { border: 0; background: none; color: var(--faded); padding: 6px; border-radius: 8px; display: grid; place-items: center; }
 .nt-newf { display: flex; flex-direction: column; gap: 6px; padding: 8px 6px; }
+/* Klasörler: iç içe, menü, sürükle-bırak (11 Ara) */
+.nt-frow { position: relative; display: flex; align-items: center; gap: 2px; border-radius: 9px; }
+.nt-frow .nt-fb { flex: 1; min-width: 0; padding-left: 4px; }
+.nt-tog-sp { width: 26px; flex: none; }
+.nt-frow .nt-tog { width: 26px; padding: 6px 4px; }
+.nt-grip, .nt-more { flex: none; border: 0; background: none; color: var(--faded); width: 30px; height: 32px; display: grid; place-items: center; border-radius: 8px; opacity: 0; transition: opacity .12s; }
+.nt-grip { cursor: grab; touch-action: none; }
+.nt-frow:hover .nt-grip, .nt-frow:hover .nt-more, .nt-more:focus-visible, .nt-grip:focus-visible { opacity: 1; }
+.nt-m .nt-grip, .nt-m .nt-more { opacity: 1; width: 36px; height: 40px; }
+.nt-m .nt-fb { min-height: 44px; }
+.nt-grip:hover, .nt-more:hover { background: var(--sand); color: var(--coffee); }
+.nt-menu-bg { position: fixed; inset: 0; z-index: 30; }
+.nt-menu { position: absolute; right: 4px; top: calc(100% - 2px); z-index: 31; min-width: 190px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 26px rgba(59, 42, 30, .16); padding: 4px; display: flex; flex-direction: column; }
+.nt-menu button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: 0; background: none; border-radius: 8px; text-align: left; font-size: 14px; color: var(--text); }
+.nt-menu button:hover { background: var(--sand); }
+.nt-menu button svg { color: var(--coffee); }
+.nt-menu .is-danger, .nt-menu .is-danger svg { color: var(--clay); }
+.nt-ren { flex: 1; min-width: 0; }
+.nt-ren .field { min-height: 34px; padding: 4px 8px; font-size: 14px; }
+.nt-frow.is-dragging { opacity: .4; }
+.nt-frow.is-drop-in, .nt-wrow.is-drop-in { background: var(--ochre-bg); box-shadow: inset 0 0 0 1.5px var(--coffee); border-radius: 9px; }
+.nt-frow.is-drop-before::before, .nt-frow.is-drop-after::after { content: ''; position: absolute; left: 30px; right: 6px; height: 2.5px; background: var(--coffee); border-radius: 2px; }
+.nt-frow.is-drop-before::before { top: -1px; }
+.nt-frow.is-drop-after::after { bottom: -1px; }
+.nt-ghost { position: fixed; z-index: 60; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line-2); box-shadow: 0 8px 20px rgba(59, 42, 30, .18); font-size: 14px; color: var(--text); }
+.nt-ghost svg { color: var(--coffee); }
+.nt-del p { margin: 0; }
+.btn-danger { background: var(--clay); color: #fff; }
+
 .nt-list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .nt-list-h { padding: 12px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
 .nt-list-h .row-between { align-items: center; }
@@ -1435,3 +1464,8 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .qnote-chips .pill { flex: none; }
 .qnote-msg { margin: 0; }
 .qnote-c { padding: 2px 10px; }
+/* Masaüstü klasör satırı: fareyle satırın kendisi sürüklenir; tutamaç gizli, üç nokta üstüne gelince sağda belirir */
+.nt-side .nt-grip { display: none; }
+.nt-side .nt-frow .nt-more { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); background: var(--sand); }
+.nt-side .nt-frow { cursor: default; }
+.nt-side .nt-frow .nt-fb { padding-right: 6px; }
