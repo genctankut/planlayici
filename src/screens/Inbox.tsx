@@ -161,7 +161,7 @@ function Tree({ worlds, data, tap, onPick, onGo, counts }: { worlds: World[]; da
   );
 }
 
-function Row({ t, wide, onOpen, onApprove, onMove }: { t: Task; wide: boolean; onOpen: (t: Task) => void; onApprove: (t: Task) => void; onMove: (t: Task) => void }) {
+function Row({ t, wide, onOpen, onApprove, onPlan, onMove }: { t: Task; wide: boolean; onOpen: (t: Task) => void; onApprove: (t: Task) => void; onPlan: (t: Task) => void; onMove: (t: Task) => void }) {
   const { toggleDone } = useStore();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'ib:' + t.id, disabled: !wide });
   const url = t.link || firstUrl(t.title);
@@ -179,7 +179,10 @@ function Row({ t, wide, onOpen, onApprove, onMove }: { t: Task; wide: boolean; o
       </button>
       {url && <a className="icon-btn" href={url} target="_blank" rel="noreferrer" aria-label="Linki aç" title="Linki aç"><Icon name="link" size={15} /></a>}
       {sug && <button type="button" className="icon-btn iok" aria-label={`${t.area} onayla`} title={`Onayla: ${t.area}`} onClick={() => onApprove(t)}><Icon name="check" size={16} /></button>}
-      <button type="button" className="btn btn-ghost bbtn-sm imove" onClick={() => onMove(t)}>Taşı</button>
+      <span className="iacts">
+        <button type="button" className="btn btn-ghost bbtn-sm imove" title="Planla'ya gönder (Planlanacaklar)" onClick={() => onPlan(t)}>Planla</button>
+        <button type="button" className="btn btn-ghost bbtn-sm imove" onClick={() => onMove(t)}>Taşı</button>
+      </span>
     </li>
   );
 }
@@ -275,7 +278,7 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         <div className="eyebrow">INBOX</div>
         <h1 className="h1">Inbox <small className="ih-n">{all.length}</small></h1>
         <p className="muted small">
-          {wide ? 'Görevi tutup soldaki dünyaya, klasöre ya da sayfaya bırak. ✓ Claude\'un önerisini onaylar.' : '"Taşı" ile istediğin yere gönder. ✓ Claude\'un önerisini onaylar.'}
+          {wide ? 'Görevi tutup soldaki dünyaya, klasöre ya da sayfaya bırak. ✓ Claude\'un önerisini onaylar.' : '"Planla" Planla ekranına gönderir, "Taşı" ile istediğin yere. ✓ Claude\'un önerisini onaylar.'}
         </p>
       </header>
 
@@ -290,7 +293,7 @@ export function Inbox({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         <p className="iempty">Inbox boş. Tertemiz.</p>
       ) : (
         <ul className="ilist">
-          {list.map((t) => <Row key={t.id} t={t} wide={wide} onOpen={onOpen} onApprove={approve} onMove={setMoving} />)}
+          {list.map((t) => <Row key={t.id} t={t} wide={wide} onOpen={onOpen} onApprove={approve} onPlan={(x) => moveTo(x, 'plan')} onMove={setMoving} />)}
         </ul>
       )}
       {review.length > 1 && (
