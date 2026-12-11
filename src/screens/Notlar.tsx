@@ -4,9 +4,8 @@ import { useStore } from '../store';
 import { useSide } from '../side';
 import { Icon } from '../components/Icon';
 import { PageView } from '../components/PageView';
-import { CardView } from '../components/CardView';
 import type { Folder, Page } from '../components/Pages';
-import { ago, isLocked, newNoteRow, noteType, preview, TYPE_DESC, TYPE_ICON, TYPE_LABEL, type NoteType } from '../notes';
+import { ago, isLocked, newNoteRow, preview } from '../notes';
 
 // Notlar (10 Ara, Tankut): Apple Notlar gibi. Solda klasörler (her dünya bir klasör, içinde alt klasörler),
 // ortada notlar, sağda açık not. Telefonda: klasörler → notlar → not. Notlar Dünya > Notlar ile aynı kayıtlar.
@@ -25,7 +24,6 @@ export function Notlar() {
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [stage, setStage] = useState<'home' | 'list'>('home'); // telefon
-  const [adding, setAdding] = useState<false | 'type' | 'links'>(false);
   const [newFolder, setNewFolder] = useState<{ w: string; name: string; parent: string | null } | null>(null);
   const [ren, setRen] = useState<{ id: string; name: string } | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -49,12 +47,6 @@ export function Notlar() {
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    if (!adding) return;
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setAdding(false); } };
-    window.addEventListener('keydown', k, true);
-    return () => window.removeEventListener('keydown', k, true);
-  }, [adding]);
 
   const selWorld: string | null = sel.startsWith('w:') ? sel.slice(2) : sel.startsWith('f:') ? folders.find((f) => f.id === sel.slice(2))?.world_id || null : null;
   const selFolder: string | null = sel.startsWith('f:') ? sel.slice(2) : null;
@@ -76,16 +68,16 @@ export function Notlar() {
 
   const pick = (s: Sel) => { setSel(s); setQ(''); setStage('list'); if (!wide) setOpenId(null); };
 
-  const create = async (type: NoteType, mode: 'link' | 'place' = 'link') => {
-    setAdding(false);
-    const row = newNoteRow(type, selWorld, selFolder, mode);
+  // Yeni not her zaman aynı standart boş not (11 Ara, Tankut): tür sorulmaz; tablo, liste, kart… notun içine eklenir.
+  const create = async () => {
+    const row = newNoteRow(selWorld, selFolder);
     const { data, error } = await supabase.from('plan_pages').insert(row).select().single();
     if (error) { setErr(error.message); return; }
     setPages((ps) => [data as Page, ...ps]);
     setOpenId((data as Page).id);
   };
   const save = async (p: Page) => {
-    const patch = { title: p.title, blocks: p.blocks ?? null, body: p.body, items: p.items, url: p.url, pinned: p.pinned, folder_id: p.folder_id, updated_at: new Date().toISOString() };
+    const patch = { title: p.title, blocks: p.blocks ?? null, module: p.module, body: p.body, items: p.items, url: p.url, pinned: p.pinned, folder_id: p.folder_id, updated_at: new Date().toISOString() };
     setPages((ps) => ps.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
     const { error } = await supabase.from('plan_pages').update(patch).eq('id', p.id);
     if (error) setErr(error.message);
@@ -326,7 +318,6 @@ export function Notlar() {
   );
 
   const row = (p: Page) => {
-    const t = noteType(p);
     return (
       <button key={p.id} type="button" className={'nt-row' + (p.id === openId ? ' is-on' : '')} onClick={() => setOpenId(p.id)}>
         <b>
@@ -334,7 +325,7 @@ export function Notlar() {
           <span className="ellipsis">{p.title || 'Başlıksız'}</span>
         </b>
         <span className="nt-row-s ellipsis"><em>{ago(p.updated_at)}</em> {preview(p)}</span>
-        <span className="nt-row-m"><Icon name={TYPE_ICON[t]} size={12} /> {TYPE_LABEL[t]}{(sel === 'all' || sel === 'pin' || sel === 'lock' || q) ? ' · ' + wname(p.world_id) : ''}</span>
+        {(sel === 'all' || sel === 'pin' || sel === 'lock' || q) && <span className="nt-row-m"><Icon name="folder" size={12} /> {wname(p.world_id)}</span>}
       </button>
     );
   };
@@ -361,36 +352,8 @@ export function Notlar() {
           <option value="">Hızlı notlar (dünyasız)</option>
           {live.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
-        <span className="nt-type muted small"><Icon name={TYPE_ICON[noteType(opened)]} size={13} /> {TYPE_LABEL[noteType(opened)]}</span>
       </div>
-      {noteType(opened) === 'card'
-        ? <CardView key={opened.id} page={opened} where={wname(opened.world_id)} onSave={save} onDelete={remove} onClose={() => setOpenId(null)} />
-        : <PageView key={opened.id + (opened.world_id || '')} page={opened} folders={folders.filter((f) => f.world_id === opened.world_id)} where={wname(opened.world_id)} onSave={save} onDelete={remove} onClose={() => setOpenId(null)} />}
-    </div>
-  );
-
-  const addSheet = adding && (
-    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && setAdding(false)}>
-      <div className="sheet nt-add" role="dialog" aria-label="Yeni not">
-        <div className="sheet-head">
-          <strong>Yeni not <small className="muted">· {selFolder ? folders.find((f) => f.id === selFolder)?.name : selWorld ? wname(selWorld) : 'Hızlı notlar'}</small></strong>
-          <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => setAdding(false)}><Icon name="close" /></button>
-        </div>
-        {adding === 'type' ? (
-          <div className="nt-types">
-            {(['note', 'list', 'links', 'card'] as NoteType[]).map((t) => (
-              <button key={t} type="button" onClick={() => (t === 'links' ? setAdding('links') : create(t))}>
-                <Icon name={TYPE_ICON[t]} size={20} /><b>{TYPE_LABEL[t]}</b><span>{TYPE_DESC[t]}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="nt-types">
-            <button type="button" onClick={() => create('links', 'link')}><Icon name="link" size={20} /><b>Linkler</b><span>Site, video, makale… başlığı kendiliğinden gelir</span></button>
-            <button type="button" onClick={() => create('links', 'place')}><Icon name="globe" size={20} /><b>Yerler (Maps)</b><span>Google Maps linki: ad, tür, konum, gidildi</span></button>
-          </div>
-        )}
-      </div>
+      <PageView key={opened.id + (opened.world_id || '')} page={opened} folders={folders.filter((f) => f.world_id === opened.world_id)} where={wname(opened.world_id)} onSave={save} onDelete={remove} onClose={() => setOpenId(null)} templates={false} />
     </div>
   );
 
@@ -408,14 +371,14 @@ export function Notlar() {
           </aside>
           <div className="nt-list">
             <div className="nt-list-h">
-              <div className="row-between"><h1 className="h2">{title}</h1><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setAdding('type')}><Icon name="plus" size={14} /> Yeni not</button></div>
+              <div className="row-between"><h1 className="h2">{title}</h1><button type="button" className="btn btn-ghost bbtn-sm" onClick={create}><Icon name="plus" size={14} /> Yeni not</button></div>
               {search}
             </div>
             {listBody}
           </div>
           <div className="nt-ed">{editor || <div className="nt-empty muted"><Icon name="note" size={28} /><span>Soldan bir not seç ya da yeni not aç.</span></div>}</div>
         </div>
-        {addSheet}{delSheet}
+        {delSheet}
       </section>
     );
   }
@@ -445,8 +408,8 @@ export function Notlar() {
           <div className="nt-card">{listBody}</div>
         </>
       )}
-      <button type="button" className="pfab" aria-label="Yeni not" onClick={() => setAdding('type')}><Icon name="plus" size={26} /></button>
-      {addSheet}{delSheet}
+      <button type="button" className="pfab" aria-label="Yeni not" onClick={create}><Icon name="plus" size={26} /></button>
+      {delSheet}
     </section>
   );
 }

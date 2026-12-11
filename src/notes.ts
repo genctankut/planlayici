@@ -3,36 +3,12 @@ import type { Page, Item } from './components/Pages';
 import type { Block } from './components/PageView';
 
 // Notlar bölümü (10 Ara, Tankut): Apple Notlar gibi. Notlar plan_pages'te durur (Dünya > Notlar ile aynı),
-// world_id boşsa "Hızlı notlar". Yalnız 4 tür: Not, Liste, Link listesi, Bilgi kartı.
-
-export type NoteType = 'note' | 'list' | 'links' | 'card';
-export const TYPE_LABEL: Record<NoteType, string> = { note: 'Not', list: 'Liste', links: 'Link listesi', card: 'Bilgi kartı' };
-export const TYPE_ICON: Record<NoteType, string> = { note: 'doc', list: 'check', links: 'link', card: 'card' };
-export const TYPE_DESC: Record<NoteType, string> = {
-  note: 'Boş sayfa, serbest yazı',
-  list: 'Tikli maddeler',
-  links: 'Link ya da Maps yapıştır, adı kendiliğinden gelir',
-  card: 'Ad: değer satırları (pasaport, kimlik…), kilitlenebilir'
-};
-
-export function noteType(p: Page): NoteType {
-  if (p.module === 'card') return 'card';
-  const bs = p.blocks || [];
-  if (bs.some((b) => b.type === 'places') || ['places', 'links', 'clothes', 'tech', 'ideas', 'link'].includes(p.module || '') || p.kind === 'link') return 'links';
-  if (bs.some((b) => b.type === 'todo') || p.module === 'checklist' || p.kind === 'checklist') return 'list';
-  return 'note';
-}
+// world_id boşsa "Hızlı notlar". Tek standart not; içine bloklar (tablo, liste, kart…) eklenir.
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-export function newNoteRow(type: NoteType, world_id: string | null, folder_id: string | null, placeMode: 'link' | 'place' = 'link', title = '') {
-  let blocks: Block[] | null = null;
-  let module = 'note';
-  if (type === 'note') blocks = [{ id: uid(), type: 'text', v: '' }];
-  if (type === 'list') { module = 'checklist'; blocks = [{ id: uid(), type: 'todo', items: [{ t: '' }] }, { id: uid(), type: 'text', v: '' }]; }
-  if (type === 'links') { module = placeMode === 'place' ? 'places' : 'links'; blocks = [{ id: uid(), type: 'places', items: [], mode: placeMode }, { id: uid(), type: 'text', v: '' }]; }
-  if (type === 'card') module = 'card';
-  const items: Item[] = type === 'card' ? [{ t: 'Ad soyad', v: '' }, { t: 'Numara', v: '' }, { t: 'Geçerlilik', v: '' }] : [];
-  return { world_id, folder_id, title, kind: 'note', module, blocks, items, body: null };
+// Her yeni not aynı standart boş not; tablo, liste, kart gibi bloklar notun içine eklenir.
+export function newNoteRow(world_id: string | null, folder_id: string | null, title = '') {
+  return { world_id, folder_id, title, kind: 'note', module: 'note', blocks: [{ id: uid(), type: 'text', v: '' }] as Block[], items: [] as Item[], body: null };
 }
 
 export async function addQuickNote(text: string, world_id: string | null) {
@@ -50,7 +26,7 @@ export async function addQuickNote(text: string, world_id: string | null) {
 
 // Kilitli kart: satırlar şifreyle (AES-GCM, PBKDF2) şifrelenip body'de 'enc1:' ile saklanır.
 // Şifre hiçbir yerde tutulmaz; unutulursa kart açılamaz.
-export const isLocked = (p: Page) => !!p.body?.startsWith('enc1:');
+export const isLocked = (p: Page) => !!p.body?.startsWith('enc1:') || !!p.blocks?.some((b) => b.type === 'card' && !!b.enc);
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -80,7 +56,7 @@ export async function unlockItems(body: string, pass: string): Promise<Item[] | 
 // Liste önizlemesi: ilk dolu satır
 export function preview(p: Page): string {
   if (isLocked(p)) return 'Kilitli';
-  if (p.module === 'card') return (p.items || []).filter((i) => i.v).map((i) => i.t).join(', ') || 'Bilgi kartı';
+  if (p.module === 'card' && !p.blocks?.length) return (p.items || []).filter((i) => i.v).map((i) => i.t).join(', ') || 'Bilgi kartı';
   const s = (p.body || '').split('\n').map((x) => x.replace(/^\[[x ]\]\s*/, '').trim()).filter((x) => x && x !== p.title).slice(0, 3).join(', ');
   return s || 'Ek metin yok';
 }

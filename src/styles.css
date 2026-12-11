@@ -1471,3 +1471,49 @@ html[data-czs] .pday .pc-wd, html[data-czs] .prow-meta, html[data-czs] .btask-me
 .nt-side .nt-frow .nt-more { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); background: var(--sand); }
 .nt-side .nt-frow { cursor: default; }
 .nt-side .nt-frow .nt-fb { padding-right: 6px; }
+
+/* Notun içindeki Bilgi kartı bloğu (11 Ara) */
+.cb { margin: 6px 0; padding: 10px 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 4px; }
+.cb-h { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+.cb-t { flex: 1; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.cb-shut { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); }
+.cb-shut .field { flex: 1; min-width: 140px; max-width: 220px; }
+.cb-shut .error { flex-basis: 100%; margin: 0; }
+
+/* Not blokları (11 Ara): madde/numaralı liste, not kutusu, ayırıcı, fotoğraf/dosya, "/" menüsü, telefon çubuğu */
+.pv-add button { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; align-items: center; align-content: center; }
+.pv-add button svg { grid-row: span 2; color: var(--muted); }
+.pv-add .pv-add-x { display: flex; }
+.pv-ul { display: flex; flex-direction: column; padding: 2px 0; }
+.pv-ul-i { display: flex; align-items: baseline; gap: 8px; }
+.pv-ul-m { min-width: 18px; text-align: right; color: var(--muted); font-size: 16px; }
+.pv-ul-i input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; padding: 5px 0; color: var(--text); }
+.pv-ul-i input:focus { outline: none; }
+.pv-callout { display: flex; gap: 10px; align-items: flex-start; background: var(--ochre-bg, #F3E6CF); border-left: 3px solid var(--ochre, #B08A3E); border-radius: 10px; padding: 8px 12px; margin: 4px 0; }
+.pv-callout svg { flex: none; margin-top: 7px; color: var(--ochre, #B08A3E); }
+.pv-hr { height: 22px; position: relative; outline: none; }
+.pv-hr::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.pv-hr:focus::after { border-color: var(--coffee); }
+.fb { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
+.fb-empty { align-items: flex-start; }
+.fb-img { border: 0; padding: 0; background: none; align-self: flex-start; cursor: zoom-in; }
+.fb-img img { display: block; max-width: min(100%, 420px); max-height: 360px; border-radius: 10px; border: 1px solid var(--line); object-fit: contain; }
+.fb-img.is-big { cursor: zoom-out; align-self: stretch; }
+.fb-img.is-big img { max-width: 100%; max-height: none; }
+.fb-ph { padding: 24px; background: var(--cream); border-radius: 10px; }
+.fb-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; max-width: 420px; }
+.fb-file small { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.fb-bar { display: flex; gap: 14px; font-size: 13px; }
+.pv-slash { position: relative; z-index: 20; display: flex; flex-direction: column; max-width: 320px; max-height: 300px; overflow: auto; margin: 2px 0 8px; padding: 4px; background: var(--cream); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(59, 42, 30, .16); }
+.pv-slash button { display: grid; grid-template-columns: 20px auto 1fr; gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 7px 8px; border-radius: 8px; color: var(--text); }
+.pv-slash button span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-slash button svg { color: var(--muted); }
+.pv-slash button.is-on, .pv-slash button:hover { background: var(--sand); }
+.pv-kbar { display: none; }
+@media (max-width: 760px) {
+  .pv-kbar { display: flex; position: fixed; left: 0; right: 0; z-index: 22; justify-content: space-around; gap: 2px; padding: 6px 6px; background: rgba(250, 245, 236, .97); border-top: 1px solid var(--line); backdrop-filter: blur(8px); }
+  .pv-kbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: transparent; color: var(--text); font-size: 11px; padding: 4px 0; min-height: 44px; border-radius: 8px; }
+  .pv-kbar button:active { background: var(--sand); }
+  .pv .pv-tail { min-height: 50vh; }
+  .pv-b-card .cb-h { padding-right: 52px; }
+}
