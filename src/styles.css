@@ -1676,3 +1676,8 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 }
 .app-wide .screen.jprojs { max-width: 1400px; width: 100%; }
 .jtk2-m .pchip { align-self: center; }
+.jgen-step { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.jfrom-new { background: var(--cream); color: var(--muted); border: 1px dashed var(--line-2); }
+.pv-link { flex: none; flex-direction: row !important; min-height: 32px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.jpg-w { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jpg-t { align-self: flex-start; display: inline-flex; gap: 4px; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

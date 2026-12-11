@@ -163,11 +163,13 @@ function lineOf(b: Block, el: Element | null): string {
   return '';
 }
 
-export function PageView({ page, folders, where, onSave, onDelete, onClose, onTask, templates = true }: {
+export function PageView({ page, folders, where, onSave, onDelete, onClose, onTask, links, templates = true }: {
   page: Page; folders: Folder[]; where: string; templates?: boolean;
   onSave: (p: Page) => void; onDelete: (p: Page) => void; onClose: () => void;
   /** Verilirse blok menüsünde "Görev yap": seçili metin ya da satır göreve dönüşür (proje notları). */
   onTask?: (text: string) => void;
+  /** Bu nota bağlı görevler: dokununca not kapanır, göreve gidilir. */
+  links?: { label: string; onClick: () => void }[];
 }) {
   const sel = useRef('');
   const [made, setMade] = useState<string | null>(null);
@@ -465,6 +467,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, onTa
       <div className="pv-bar">
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={back}><Icon name="left" size={16} /> Geri</button>
         <span className="pv-where ellipsis">{where}{folder ? ' / ' + (folders.find((f) => f.id === folder)?.name || '') : ''}</span>
+        {links?.map((l, k) => <button key={k} type="button" className="pchip-btn pv-link" onClick={() => { back(); l.onClick(); }}><Icon name="check" size={11} /> {l.label}</button>)}
         <small className="muted pv-state">{upl || (state === 'dirty' ? 'Kaydediliyor…' : 'Kaydedildi')}</small>
         <button type="button" className={'icon-btn' + (pinned ? ' is-on' : '')} aria-pressed={pinned} aria-label="Sabitle" title="Sabitle" onClick={() => setPinned(!pinned)}><Icon name="pin" size={17} /></button>
         <span className="wdots-w">
