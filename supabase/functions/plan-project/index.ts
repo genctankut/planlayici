@@ -1,5 +1,6 @@
 // Projeler için Claude ucu (12 Ara). Anahtar yalnızca sunucuda (ANTHROPIC_API_KEY ya da plan_secrets).
-// body.mode: 'steps' → 3-7 ana adım (tamam ölçüsü + tarih) önerir; 'tasks' → açık adımı 3-7 göreve böler.
+// body.mode: 'steps' → 3-7 ana adım (tamam ölçüsü + tarih) önerir; 'tasks' → açık adımı 3-7 göreve böler;
+// 'trip' → bir tatil için bütçe kalemleri + genel tahmin (TL) önerir (12 Ara, seyahat planı).
 // Harcama plan-claude ile aynı tabloya (plan_claude_usage) yazılır, aynı aylık tavan geçerli.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -72,6 +73,36 @@ const TASKS_SCHEMA = {
   properties: { tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'due_date'], properties: { title: { type: 'string' }, due_date: { type: 'string', description: 'YYYY-MM-DD ya da boş' } } } } }
 };
 
+const TRIP_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['total', 'note', 'items'],
+  properties: {
+    total: { type: 'number', description: 'tüm kalemlerin toplamı, TL' },
+    note: { type: 'string', description: 'tek cümle: tahminin dayanağı ya da dikkat edilecek şey' },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'note', 'per', 'amt'], properties: {
+      name: { type: 'string' }, note: { type: 'string', description: 'kısa açıklama, ör. "8 gece × 5.500 TL"' },
+      per: { type: 'boolean', description: 'true ise amt kişi başı tutardır' }, amt: { type: 'number', description: 'TL, yuvarlak' } } } }
+  }
+};
+// deno-lint-ignore no-explicit-any
+async function trip(uid: string, b: any) {
+  const today = istDate();
+  const t = b.trip ?? {};
+  const existing = Array.isArray(t.items) ? t.items.map((x: unknown) => cut(x, 80)).filter(Boolean).slice(0, 30) : [];
+  const people = Math.max(1, Math.min(12, Number(t.people) || 1));
+  const system = `Tankut'un yıllık seyahat planında bir tatilin BÜTÇESİNİ çıkarıyorsun. ${STYLE}
+Bugün ${today}. Ankara'da yaşıyor, aile tatili (kişi sayısı verilir; 3 kişi ise 2 yetişkin ve 1 küçük çocuk varsay). Tutarlar Türk lirası, ${String(t.start).slice(0, 4)} fiyat seviyesiyle gerçekçi ve yuvarlak (yüzlük/binlik).
+Gidilen yere ÖZEL kalemler öner: ör. Schengen vizesi, seyahat sağlık sigortası, şehir kartı/müze girişleri, maç ya da konser bileti, havalimanı transferi, araç kiralama, otopark, yakıt/köprü-otoyol, plaj/şezlong, kayak ekipmanı, eSIM/roaming, hediyelik. Genel kalemleri de unutma: ulaşım (yurt dışında uçak), konaklama (gece sayısı × gecelik), yemek ve günlük nakit. Yurt dışında "Yurt dışı harç pulu" kişi başı ${Number(b.harc) || 1590} TL (per=true).
+5-10 kalem. Var olan kalemleri tekrar etme. per=true yalnızca gerçekten kişi başı ödenenlerde (uçak, harç, vize, bilet); konaklama ve yemek toplam yazılır. total = kalemlerin toplamı (kişi başılar × kişi sayısı).`;
+  const user = `Tatil: ${cut(t.title, 120) || '-'}\nNereye: ${t.abroad ? 'yurt dışı' : 'yurt içi'}\nTarih: ${isDate(t.start) ? t.start : '-'} – ${isDate(t.end) ? t.end : '-'} (${Number(t.nights) || 0} gece)\nKişi: ${people}\n\nVAR OLAN KALEMLER:\n${existing.join('\n') || '-'}`;
+  const r = await callClaude(uid, system, user, TRIP_SCHEMA);
+  const round = (n: unknown) => Math.max(0, Math.round((Number(n) || 0) / 50) * 50);
+  // deno-lint-ignore no-explicit-any
+  const items = (r.items ?? []).slice(0, 10).map((x: any) => ({ name: String(x.name).slice(0, 60), note: String(x.note ?? '').slice(0, 120), per: !!x.per, amt: round(x.amt) }));
+  // deno-lint-ignore no-explicit-any
+  const total = items.reduce((s: number, i: any) => s + (i.per ? i.amt * people : i.amt), 0);
+  return { total, note: String(r.note ?? '').slice(0, 200), items };
+}
+
 // deno-lint-ignore no-explicit-any
 async function project(uid: string, b: any) {
   const today = istDate();
@@ -104,7 +135,7 @@ Deno.serve(async (req) => {
     if (!uid) return json({ error: 'auth', message: 'Oturum yok.' }, 401);
     // deno-lint-ignore no-explicit-any
     const body: any = await req.json().catch(() => ({}));
-    return json(await project(uid, body));
+    return json(body.mode === 'trip' ? await trip(uid, body) : await project(uid, body));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
     console.error(e);
