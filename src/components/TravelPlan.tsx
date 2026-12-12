@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { MONTHS, today } from '../dates';
 import {
-  CLOSED_LEAVE, dkey, dow, fillSuggestion, holidays, itemTotal, KIND_LABEL, longBreaks, nights, numTr, suggestions, tl, TRIP_COLORS,
+  dkey, fixedLeave, leaveOf, dow, fillSuggestion, holidays, itemTotal, KIND_LABEL, longBreaks, nights, numTr, suggestions, tl, TRIP_COLORS,
   tripCost, tripDays, uid, workOf, yearDays, type Travel, type Trip
 } from '../travel';
 
@@ -19,14 +19,16 @@ export function TravelPlan({ travel, view, onSave }: { travel: Travel; view: Tra
   const hol = useMemo(() => holidays(Y), [Y]);
   const all = useMemo(() => yearDays(Y), [Y]);
   const work = useMemo(() => workOf(hol), [hol]);
+  const lday = useMemo(() => leaveOf(hol), [hol]);
+  const fixed = useMemo(() => fixedLeave(Y), [Y]);
   const [edit, setEdit] = useState<{ t: Trip; isNew: boolean } | null>(null);
   const [day, setDay] = useState<string | null>(null);
 
   const trips = [...travel.trips].sort((a, b) => a.start.localeCompare(b.start));
   const on = trips.filter((t) => t.on);
-  const leave = (t: Trip) => tripDays(t).filter((k) => k.startsWith(String(Y))).reduce((s, k) => s + work(k), 0);
+  const leave = (t: Trip) => tripDays(t).filter((k) => k.startsWith(String(Y))).reduce((s, k) => s + lday(k), 0);
   const total = on.reduce((s, t) => s + tripCost(t), 0);
-  const usedLeave = (CLOSED_LEAVE[Y] || 0) + on.reduce((s, t) => s + leave(t), 0);
+  const usedLeave = fixed.total + on.reduce((s, t) => s + leave(t), 0);
   const left = travel.limit - total;
   const save = (patch: Partial<Travel>) => onSave({ ...travel, ...patch });
   const putTrip = (t: Trip) => save({ trips: travel.trips.some((x) => x.id === t.id) ? travel.trips.map((x) => (x.id === t.id ? t : x)) : [...travel.trips, t] });
@@ -49,9 +51,10 @@ export function TravelPlan({ travel, view, onSave }: { travel: Travel; view: Tra
         <input className="tv-in tv-in-b" inputMode="numeric" defaultValue={travel.limit ? travel.limit.toLocaleString('tr-TR') : ''} placeholder="ör. 250.000" key={'l' + travel.limit}
           onBlur={(e) => { const v = digits(e.target.value); if (v !== travel.limit) save({ limit: v }); }} /></label>
       <div className="tv-kpi"><small>{left < 0 ? 'Bütçeyi aşan' : 'Kalan'}</small><b className={left < 0 ? 'tv-red' : 'tv-ok'}>{travel.limit ? tl(Math.abs(left)) : '—'}</b></div>
-      <div className="tv-kpi"><small>Yıllık izin{CLOSED_LEAVE[Y] ? ` (kapanmanın ${CLOSED_LEAVE[Y]} günü dahil)` : ''}</small>
+      <div className="tv-kpi"><small>Yıllık izin (şirketin düştüğü {numTr(fixed.total)} gün dahil)</small>
         <b>{numTr(usedLeave)} / <input className="tv-in tv-in-s" inputMode="numeric" defaultValue={travel.ent} key={'e' + travel.ent} aria-label="Yıllık izin hakkı"
           onBlur={(e) => { const v = digits(e.target.value); if (v !== travel.ent) save({ ent: v }); }} /> gün</b>
+        <small className="tv-fix">Köprü {numTr(fixed.bridge)} · arife {numTr(fixed.half)} · kapanma {numTr(fixed.closed)} · tatillerin {numTr(usedLeave - fixed.total)}</small>
         <div className="tv-bar"><i className={usedLeave > travel.ent ? 'is-over' : ''} style={{ width: (travel.ent ? Math.min(100, (usedLeave / travel.ent) * 100) : 0) + '%' }} /></div></div>
     </div>
   );

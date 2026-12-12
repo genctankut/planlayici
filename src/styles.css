@@ -1773,3 +1773,4 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .tv-tot { display: flex; justify-content: space-between; font-weight: 700; font-size: 17px; border-top: 1px solid var(--line); padding-top: 10px; }
 .tv-del { color: var(--tv-red); margin-left: auto; }
 @media (max-width: 600px) { .tv-hide { display: none; } .tv-it { grid-template-columns: minmax(0, 1fr) 100px 40px; } .tv-kpi b { font-size: 19px; } }
+.tv-kpi .tv-fix { font-size: 12px; color: var(--faded); }
