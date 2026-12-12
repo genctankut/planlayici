@@ -427,9 +427,10 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
 
   const tabs: [Tab, string, number | null][] = [
     ...(project.travel ? [['takvim', 'Takvim', null], ['tatiller', 'Tatiller', project.travel.trips.length || null], ['tbutce', 'Bütçe', null]] as [Tab, string, number | null][] : []),
-    ['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null], ['notlar', 'Notlar', pages.length + resources.length + decisions.length || null],
-    ...(tripDays.length ? [['gun', 'Gün gün plan', tripDays.length] as [Tab, string, number]] : []),
-    ...(plannedSum > 0 || budget.length ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
+    ...(project.travel ? [] : [['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null]] as [Tab, string, number | null][]),
+    ['notlar', 'Notlar', pages.length + resources.length + decisions.length || null],
+    ...(tripDays.length && !project.travel ? [['gun', 'Gün gün plan', tripDays.length] as [Tab, string, number]] : []),
+    ...((plannedSum > 0 || budget.length) && !project.travel ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
   ];
 
   return (
@@ -451,10 +452,10 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
             –
             <input type="date" value={project.end_date || ''} onChange={(e) => saveProject({ end_date: e.target.value || null })} aria-label="Bitiş" />
           </label>
-          {project.end_date && group !== 'bitti' && <span className="jpill">Bitişe {daysBetween(t0, project.end_date)} gün</span>}
+          {project.end_date && group !== 'bitti' && !project.travel && <span className="jpill">Bitişe {daysBetween(t0, project.end_date)} gün</span>}
           {group === 'sira' && project.start_date && project.start_date > t0 && <span className="jpill">{daysBetween(t0, project.start_date)} gün sonra başlıyor</span>}
         </div>
-        {!(project.travel && !steps.length) && <div className="jbig">
+        {!project.travel && <div className="jbig">
           <div><span className="muted small">Proje ilerlemesi</span><div className="jbig-r"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></div></div>
           {opens.map((o) => <div key={o.id}><span className="muted small">Açık adım: {o.title}</span><div className="jbig-r"><span className="pbar-tr jbar-s"><i style={{ width: stepPct(o, pt) + '%' }} /></span><b>%{stepPct(o, pt)}</b></div></div>)}
           {steps.length > 0 && <span className="muted small">{steps.filter((x) => x.status === 'Tamam').length}/{steps.length} adım bitti</span>}
