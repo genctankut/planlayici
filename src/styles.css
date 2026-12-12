@@ -1685,3 +1685,8 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .jarrows .icon-btn { font-size: 15px; font-weight: 700; color: var(--muted); }
 .jstp[draggable=true] .jnum { cursor: grab; }
 .jstp.is-over .jsc { outline: 2px dashed var(--coffee); outline-offset: 2px; }
+
+/* iPad/telefon: 16px altı yazı kutusuna dokununca Safari sayfayı yakınlaştırıp kaydırıyor. Projede kutular 16px. */
+@media (pointer: coarse) {
+  .jstp input, .jstp select, .jstp textarea, .jday input, .jmeta input, .jin, .jaddstep .field, .jsted .field { font-size: 16px; }
+}
