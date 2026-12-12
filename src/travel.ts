@@ -89,6 +89,8 @@ export function tripDays(t: { start: string; end: string }): string[] {
   return o;
 }
 export const nights = (t: Trip) => Math.max(0, tripDays(t).length - 1);
+/** Eski kişi başı kalemleri toplam tutara çevirir. */
+export const flatItems = (t: Trip): TripItem[] => t.items.map((i) => (i.per ? { ...i, per: false, amt: i.amt * Math.max(1, t.people), note: i.note || `${t.people} kişi` } : i));
 /** Tutarı TL'ye çevirir (Euro ise güncel kur). */
 export const toTL = (amt: number, cur: Cur | undefined, rate: number) => (cur === 'EUR' ? amt * rate : amt);
 export const itemTotal = (t: Trip, i: TripItem, rate: number) => toTL(i.per ? i.amt * t.people : i.amt, i.cur, rate);
@@ -134,6 +136,8 @@ export function suggestions(t: Trip, year: number): [string, string, number, 'ki
 }
 export function fillSuggestion(t: Trip, s: ReturnType<typeof suggestions>[number]): TripItem {
   const [name, note, amt, u] = s, n = nights(t), d = tripDays(t).length;
-  return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : note, per: u === 'kisi', amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : amt };
+  // Tutar hep toplam yazılır (12 Ara, Tankut: "kişi sayısıyla kendin çarpma"); kişi başı olanlarda çarpım nota yazılır.
+  const p = Math.max(1, t.people);
+  return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : u === 'kisi' ? `${p} kişi × ${amt.toLocaleString('tr-TR')} TL` : note, per: false, amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : u === 'kisi' ? amt * p : amt };
 }
 export const emptyTravel = (year: number): Travel => ({ year, ent: 20, limit: 0, trips: [] });
