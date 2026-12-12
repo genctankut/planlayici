@@ -12,6 +12,9 @@ import {
 } from '../projects';
 import type { Decision, Project, ProjectGroup, Resource, Step, StepStatus, Task, World } from '../types';
 
+/** Dokunmatik ekran (iPad, telefon): kart sürükleme kapalı. */
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 // Proje ekranı (12 Ara, Tankut): Genel · Adımlar · Zaman çizelgesi · Notlar (notlar + kararlar + kaynaklar).
 // Önce ana adımlar; sadece açık adım görevlere bölünür. Görevler Planla'ya atılabilir. Gün gün plan (seyahat) ve Bütçe korunur.
 
@@ -155,8 +158,10 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   const moveStep = (s: Step, dir: -1 | 1) => placeStep(s, ordered.indexOf(s) + dir);
   const [dragStep, setDragStep] = useState<string | null>(null);
   const [overStep, setOverStep] = useState<string | null>(null);
+  // Sürükle yalnızca fareli ekranda: iPad/telefonda kart sürüklenebilir olunca görev kutusuna
+  // dokunup basılı tutmak kartı sürüklemeye başlatıyor ve sayfa aşağı kayıyordu. Orada ↑/↓ okları var.
   const dragProps = (s: Step, i: number) => ({
-    draggable: true,
+    draggable: !TOUCH,
     onDragStart: (e: React.DragEvent) => { setDragStep(s.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', s.id); } catch { /* yok */ } },
     onDragOver: (e: React.DragEvent) => { if (dragStep) { e.preventDefault(); setOverStep(s.id); } },
     onDragLeave: () => setOverStep((x) => (x === s.id ? null : x)),
