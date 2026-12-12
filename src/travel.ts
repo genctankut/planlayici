@@ -2,12 +2,15 @@
 // Veri plan_projects.travel (jsonb) içinde durur.
 import { addDays, parse } from './dates';
 
-export interface TripItem { id: string; name: string; note: string; per: boolean; amt: number }
+export type Cur = 'TRY' | 'EUR';
+export interface TripItem { id: string; name: string; note: string; per: boolean; amt: number; cur?: Cur }
 export interface Trip {
   id: string; title: string; start: string; end: string; abroad: boolean; people: number;
-  on: boolean; mode: 'genel' | 'detay'; est: number; items: TripItem[]; color: string;
+  on: boolean; mode: 'genel' | 'detay'; est: number; estCur?: Cur; items: TripItem[]; color: string;
+  ai?: TripAi | null;
 }
-export interface Travel { year: number; ent: number; limit: number; trips: Trip[] }
+export interface TripAi { total: number; note: string; items: { name: string; note: string; per: boolean; amt: number }[]; at: string }
+export interface Travel { year: number; ent: number; limit: number; trips: Trip[]; eur?: { rate: number; date: string; manual?: boolean } | null }
 export type HolKind = 'official' | 'bridge' | 'half' | 'closed';
 export interface Hol { kind: HolKind; label: string }
 
@@ -86,8 +89,26 @@ export function tripDays(t: { start: string; end: string }): string[] {
   return o;
 }
 export const nights = (t: Trip) => Math.max(0, tripDays(t).length - 1);
-export const itemTotal = (t: Trip, i: TripItem) => (i.per ? i.amt * t.people : i.amt);
-export const tripCost = (t: Trip) => (t.mode === 'detay' && t.items.length ? t.items.reduce((s, i) => s + itemTotal(t, i), 0) : Number(t.est) || 0);
+/** Eski kişi başı kalemleri toplam tutara çevirir. */
+export const flatItems = (t: Trip): TripItem[] => t.items.map((i) => (i.per ? { ...i, per: false, amt: i.amt * Math.max(1, t.people), note: i.note || `${t.people} kişi` } : i));
+/** Tutarı TL'ye çevirir (Euro ise güncel kur). */
+export const toTL = (amt: number, cur: Cur | undefined, rate: number) => (cur === 'EUR' ? amt * rate : amt);
+export const itemTotal = (t: Trip, i: TripItem, rate: number) => toTL(i.per ? i.amt * t.people : i.amt, i.cur, rate);
+export const tripCost = (t: Trip, rate: number) => (t.mode === 'detay' && t.items.length ? t.items.reduce((s, i) => s + itemTotal(t, i, rate), 0) : toTL(Number(t.est) || 0, t.estCur, rate));
+export const eur = (n: number) => Math.round(n).toLocaleString('tr-TR') + ' €';
+/** Güncel Euro/TL kuru (Avrupa Merkez Bankası, frankfurter). Olmazsa null. */
+export async function fetchEurRate(): Promise<{ rate: number; date: string } | null> {
+  for (const u of ['https://api.frankfurter.dev/v1/latest?base=EUR&symbols=TRY', 'https://api.frankfurter.app/latest?from=EUR&to=TRY']) {
+    try {
+      const r = await fetch(u);
+      if (!r.ok) continue;
+      const j = await r.json();
+      const rate = Number(j?.rates?.TRY);
+      if (rate > 0) return { rate, date: String(j.date || '') };
+    } catch { /* sıradaki */ }
+  }
+  return null;
+}
 export const tl = (n: number) => Math.round(n).toLocaleString('tr-TR') + ' TL';
 export const numTr = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -115,6 +136,8 @@ export function suggestions(t: Trip, year: number): [string, string, number, 'ki
 }
 export function fillSuggestion(t: Trip, s: ReturnType<typeof suggestions>[number]): TripItem {
   const [name, note, amt, u] = s, n = nights(t), d = tripDays(t).length;
-  return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : note, per: u === 'kisi', amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : amt };
+  // Tutar hep toplam yazılır (12 Ara, Tankut: "kişi sayısıyla kendin çarpma"); kişi başı olanlarda çarpım nota yazılır.
+  const p = Math.max(1, t.people);
+  return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : u === 'kisi' ? `${p} kişi × ${amt.toLocaleString('tr-TR')} TL` : note, per: false, amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : u === 'kisi' ? amt * p : amt };
 }
 export const emptyTravel = (year: number): Travel => ({ year, ent: 20, limit: 0, trips: [] });
