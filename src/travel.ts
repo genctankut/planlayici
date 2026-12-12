@@ -1,0 +1,101 @@
+// Yıllık seyahat planı (12 Ara 2026, Tankut): şirket tatil takvimi + tatiller + bütçe.
+// Veri plan_projects.travel (jsonb) içinde durur.
+import { addDays, parse } from './dates';
+
+export interface TripItem { id: string; name: string; note: string; per: boolean; amt: number }
+export interface Trip {
+  id: string; title: string; start: string; end: string; abroad: boolean; people: number;
+  on: boolean; mode: 'genel' | 'detay'; est: number; items: TripItem[]; color: string;
+}
+export interface Travel { year: number; ent: number; limit: number; trips: Trip[] }
+export type HolKind = 'official' | 'bridge' | 'half' | 'closed';
+export interface Hol { kind: HolKind; label: string }
+
+export const KIND_LABEL: Record<HolKind, string> = { official: 'Resmi tatil', bridge: 'Bağlanan tatil', half: 'Arife (yarım gün)', closed: 'Şirket kapanması' };
+export const TRIP_COLORS = ['#C8913E', '#3F7F86', '#8E5BA8', '#B5523B', '#5C7F3E', '#3E5F9E', '#A36B2B', '#7A6A5A'];
+
+// Şirket takvimi (Tankut'un "Takvim 2027" dosyasından). [ay, ilk gün, son gün, tür, ad]
+const RANGES: Record<number, [number, number, number, HolKind, string][]> = {
+  2027: [
+    [1, 1, 1, 'official', 'Yılbaşı'],
+    [3, 8, 8, 'half', 'Ramazan Bayramı Arifesi'],
+    [3, 9, 11, 'official', 'Ramazan Bayramı'],
+    [3, 12, 12, 'bridge', 'Bağlanan tatil'],
+    [4, 23, 23, 'official', 'Ulusal Egemenlik ve Çocuk Bayramı'],
+    [5, 1, 1, 'official', 'Emek ve Dayanışma Günü'],
+    [5, 15, 15, 'half', 'Kurban Bayramı Arifesi'],
+    [5, 16, 19, 'official', 'Kurban Bayramı'],
+    [5, 20, 21, 'bridge', 'Bağlanan tatil'],
+    [7, 15, 15, 'official', 'Demokrasi ve Millî Birlik Günü'],
+    [7, 16, 16, 'bridge', 'Bağlanan tatil'],
+    [8, 1, 8, 'closed', 'Şirket kapanması'],
+    [8, 30, 30, 'official', 'Zafer Bayramı'],
+    [10, 28, 28, 'half', 'Cumhuriyet Bayramı Arifesi'],
+    [10, 29, 29, 'official', 'Cumhuriyet Bayramı']
+  ]
+};
+/** Şirket kapanmasında yıllık izinden düşen gün (2027: 2-6 Ağustos). */
+export const CLOSED_LEAVE: Record<number, number> = { 2027: 5 };
+/** Yurt dışı çıkış harcı, kişi başı (2027 beklenen tutar). */
+export const HARC: Record<number, number> = { 2027: 1590 };
+
+const p2 = (n: number) => String(n).padStart(2, '0');
+export const dkey = (y: number, m: number, d: number) => `${y}-${p2(m)}-${p2(d)}`;
+export const dow = (k: string) => (parse(k).getDay() + 6) % 7;
+
+export function holidays(year: number): Record<string, Hol> {
+  const h: Record<string, Hol> = {};
+  for (const [m, a, b, kind, label] of RANGES[year] || []) for (let d = a; d <= b; d++) h[dkey(year, m, d)] = { kind, label };
+  const k19 = dkey(year, 5, 19);
+  if (h[k19]) h[k19] = { ...h[k19], label: h[k19].label + ' · 19 Mayıs' };
+  return h;
+}
+export function yearDays(year: number): string[] {
+  const out: string[] = [];
+  for (let m = 1; m <= 12; m++) { const n = new Date(year, m, 0).getDate(); for (let d = 1; d <= n; d++) out.push(dkey(year, m, d)); }
+  return out;
+}
+export const workOf = (hol: Record<string, Hol>) => (k: string) => {
+  if (dow(k) >= 5) return 0;
+  const h = hol[k];
+  if (!h) return 1;
+  return h.kind === 'half' ? 0.5 : 0;
+};
+export function tripDays(t: { start: string; end: string }): string[] {
+  const o: string[] = []; let k = t.start;
+  while (k <= t.end && o.length < 400) { o.push(k); k = addDays(k, 1); }
+  return o;
+}
+export const nights = (t: Trip) => Math.max(0, tripDays(t).length - 1);
+export const itemTotal = (t: Trip, i: TripItem) => (i.per ? i.amt * t.people : i.amt);
+export const tripCost = (t: Trip) => (t.mode === 'detay' && t.items.length ? t.items.reduce((s, i) => s + itemTotal(t, i), 0) : Number(t.est) || 0);
+export const tl = (n: number) => Math.round(n).toLocaleString('tr-TR') + ' TL';
+export const numTr = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/** Uzun tatil fırsatları: hafta sonu dahil en az 3 gün kesintisiz izin. */
+export function longBreaks(year: number) {
+  const hol = holidays(year), work = workOf(hol);
+  const out: { s: string; e: string; hol: string[]; len: number }[] = [];
+  let cur: { s: string; e: string; hol: string[] } | null = null;
+  for (const k of yearDays(year)) {
+    if (work(k) === 0) {
+      if (!cur) cur = { s: k, e: k, hol: [] }; else cur.e = k;
+      if (hol[k] && dow(k) < 5 && hol[k].kind !== 'half') cur.hol.push(hol[k].label);
+    } else if (cur) { out.push({ ...cur, len: 0 }); cur = null; }
+  }
+  if (cur) out.push({ ...cur, len: 0 });
+  return out.filter((b) => b.hol.length).map((b) => ({ ...b, len: tripDays({ start: b.s, end: b.e }).length })).filter((b) => b.len >= 3);
+}
+
+/** Claude önerisi: temel kalemler. [ad, açıklama, tutar, birim] birim: 'kisi' kişi başı, 'gece', 'gun', 'tek'. */
+export function suggestions(t: Trip, year: number): [string, string, number, 'kisi' | 'gece' | 'gun' | 'tek'][] {
+  return t.abroad
+    ? [['Uçak', 'kişi başı gidiş-dönüş', 9000, 'kisi'], ['Konaklama', 'gecelik', 4500, 'gece'], ['Yurt dışı harç pulu', `${year} tutarı ${(HARC[year] || 1590).toLocaleString('tr-TR')} TL, kişi başı`, HARC[year] || 1590, 'kisi'], ['Nakit harcama', 'yemek, şehir içi, alışveriş (günlük)', 3000, 'gun']]
+    : [['Ulaşım', 'uçak, otobüs ya da yakıt', 6000, 'tek'], ['Konaklama', 'gecelik', 3500, 'gece'], ['Nakit harcama', 'yemek, gezi (günlük)', 2000, 'gun']];
+}
+export function fillSuggestion(t: Trip, s: ReturnType<typeof suggestions>[number]): TripItem {
+  const [name, note, amt, u] = s, n = nights(t), d = tripDays(t).length;
+  return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : note, per: u === 'kisi', amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : amt };
+}
+export const emptyTravel = (year: number): Travel => ({ year, ent: 20, limit: 0, trips: [] });

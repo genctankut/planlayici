@@ -7,6 +7,7 @@ import { flatten, moduleBlocks, PageView } from '../components/PageView';
 import { BASICS } from '../modules';
 import { addDays, DAY_SHORT, daysBetween, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { claude } from '../claude';
+import { TravelPlan, type TravelView } from '../components/TravelPlan';
 import {
   blocksOf, fmt, GROUPS, isLate, isLocked, lateDays, openStep, openSteps, projPct, RES_TYPES, sortSteps, STATUSES, stepPct, stepTasks, whereChip
 } from '../projects';
@@ -15,7 +16,7 @@ import type { Decision, Project, ProjectGroup, Resource, Step, StepStatus, Task,
 // Proje ekranı (12 Ara, Tankut): Genel · Adımlar · Zaman çizelgesi · Notlar (notlar + kararlar + kaynaklar).
 // Önce ana adımlar; sadece açık adım görevlere bölünür. Görevler Planla'ya atılabilir. Gün gün plan (seyahat) ve Bütçe korunur.
 
-type Tab = 'genel' | 'adim' | 'zaman' | 'notlar' | 'gun' | 'butce';
+type Tab = 'genel' | 'adim' | 'zaman' | 'notlar' | 'gun' | 'butce' | TravelView;
 interface DayRow { id?: string; project_id: string; day: string; city: string | null; stay: string | null; items: { time: string; text: string }[] }
 interface Budget { id: string; project_id: string; name: string; planned: number; spent: number; sort_order: number }
 
@@ -65,7 +66,7 @@ export const StatusTag = ({ s }: { s: StepStatus }) => <span className={'jst jst
 
 export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: { world: World; project: Project; onOpen: (t: Task) => void; onChange: (p: Project) => void; onBack: () => void; backLabel?: string }) {
   const { tasks, add, update } = useStore();
-  const [tab, setTab] = useState<Tab>('genel');
+  const [tab, setTab] = useState<Tab>(project.travel ? 'takvim' : 'genel');
   const [steps, setSteps] = useState<Step[]>([]);
   const [days, setDays] = useState<DayRow[]>([]);
   const [budget, setBudget] = useState<Budget[]>([]);
@@ -425,6 +426,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   };
 
   const tabs: [Tab, string, number | null][] = [
+    ...(project.travel ? [['takvim', 'Takvim', null], ['tatiller', 'Tatiller', project.travel.trips.length || null], ['tbutce', 'Bütçe', null]] as [Tab, string, number | null][] : []),
     ['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null], ['notlar', 'Notlar', pages.length + resources.length + decisions.length || null],
     ...(tripDays.length ? [['gun', 'Gün gün plan', tripDays.length] as [Tab, string, number]] : []),
     ...(plannedSum > 0 || budget.length ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
@@ -452,11 +454,11 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
           {project.end_date && group !== 'bitti' && <span className="jpill">Bitişe {daysBetween(t0, project.end_date)} gün</span>}
           {group === 'sira' && project.start_date && project.start_date > t0 && <span className="jpill">{daysBetween(t0, project.start_date)} gün sonra başlıyor</span>}
         </div>
-        <div className="jbig">
+        {!(project.travel && !steps.length) && <div className="jbig">
           <div><span className="muted small">Proje ilerlemesi</span><div className="jbig-r"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></div></div>
           {opens.map((o) => <div key={o.id}><span className="muted small">Açık adım: {o.title}</span><div className="jbig-r"><span className="pbar-tr jbar-s"><i style={{ width: stepPct(o, pt) + '%' }} /></span><b>%{stepPct(o, pt)}</b></div></div>)}
           {steps.length > 0 && <span className="muted small">{steps.filter((x) => x.status === 'Tamam').length}/{steps.length} adım bitti</span>}
-        </div>
+        </div>}
       </div>
 
       <div className="wtabs jtabs" role="tablist">
@@ -466,6 +468,10 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
       </div>
       {err && <p className="error">{err}</p>}
       {toast && <div className="jtoast" role="status">{toast}</div>}
+
+      {project.travel && (tab === 'takvim' || tab === 'tatiller' || tab === 'tbutce') && (
+        <TravelPlan travel={project.travel} view={tab} onSave={(tr) => saveProject({ travel: tr })} />
+      )}
 
       {tab === 'genel' && (
         <section className="jgenel">
