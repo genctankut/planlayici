@@ -1685,3 +1685,4 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .jarrows .icon-btn { font-size: 15px; font-weight: 700; color: var(--muted); }
 .jstp[draggable=true] .jnum { cursor: grab; }
 .jstp.is-over .jsc { outline: 2px dashed var(--coffee); outline-offset: 2px; }
+.jtk2 .jbud { flex-basis: 100%; }

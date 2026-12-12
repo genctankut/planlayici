@@ -59,7 +59,7 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
     else if (o?.due_date) line = <span className="jpc-d"><Icon name="flag" size={13} /> {o.title} · {fmt(o.due_date)}</span>;
     return (
       <button key={p.id} type="button" className="jpc" onClick={() => setSel(p.id)}>
-        <span className="jpc-w0">{w?.name}{p.end_date ? ' · bitiş ' + fmt(p.end_date) : ''}</span>
+        <span className="jpc-w0">{w?.name}{p.end_date ? ' · hedef ' + fmt(p.end_date) : ''}</span>
         <b className="jpc-n">{p.name}</b>
         {o ? <span className="jpc-s">Adım {st.indexOf(o) + 1}/{st.length}: <b>{o.title}</b> <StatusTag s={o.status} />{openSteps(st).length > 1 && <span className="muted"> +{openSteps(st).length - 1} açık adım</span>}</span> : <span className="jpc-s muted">{st.length ? 'Tüm adımlar tamam' : 'Ana adımlar yazılmadı'}</span>}
         <span className="jpc-p"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></span>
@@ -91,8 +91,8 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
     if (!wz) return;
     setBusy(true); setErr(null);
     try {
-      const r = await claude<{ steps: Wz['steps'] }>('project', { mode: 'steps', name: wz.name, goal: wz.goal, done_crit: wz.done, world: wz.world, start_date: wz.start || t0, end_date: wz.end || null, existing: wz.steps.map((s) => s.title) }, 'plan-project');
-      setWz({ ...wz, steps: [...wz.steps, ...r.steps] });
+      const r = await claude<{ steps: Wz['steps'] }>('project', { mode: 'steps', name: wz.name, goal: wz.goal, done_crit: wz.done, world: wz.world, start_date: wz.start || null, end_date: wz.end || null, existing: wz.steps.map((s) => s.title) }, 'plan-project');
+      setWz({ ...wz, steps: [...wz.steps, ...r.steps.map((x) => ({ ...x, due_date: null }))] });
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -100,7 +100,7 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
     <section className="screen jprojs">
       <header className="jprojs-h">
         <h1 className="h1">Projeler</h1>
-        <button type="button" className="btn btn-primary" onClick={() => setWz({ s: 0, name: '', goal: '', done: '', world: live[0]?.name || '', start: t0, end: '', grp: 'devam', steps: [] })}><Icon name="plus" size={15} /> Yeni proje</button>
+        <button type="button" className="btn btn-primary" onClick={() => setWz({ s: 0, name: '', goal: '', done: '', world: live[0]?.name || '', start: '', end: '', grp: 'devam', steps: [] })}><Icon name="plus" size={15} /> Yeni proje</button>
       </header>
       {err && <p className="error">{err}</p>}
 
@@ -141,24 +141,21 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
               <label className="jfld">Bitti ölçüsü<input className="field" value={wz.done} onChange={(e) => setWz({ ...wz, done: e.target.value })} placeholder="Ne olunca bitti diyeceğim?" /><small className="muted">Sonunda bununla kontrol edilir.</small></label>
             </>)}
             {wz.s === 1 && (<>
-              <h3 className="wbox-h">2. Dünya ve tarih</h3>
+              <h3 className="wbox-h">2. Dünya ve hedef tarih</h3>
               <div className="jfld">Dünya<div className="jchips">{live.map((w) => <button key={w.id} type="button" className={wz.world === w.name ? 'is-on' : ''} onClick={() => setWz({ ...wz, world: w.name })}>{w.name}</button>)}</div></div>
-              <div className="jfld">Ne zaman başlıyor?<div className="jchips">{([['devam', 'Şimdi'], ['sira', 'Sonra, tarihli'], ['bekle', 'Bekliyor']] as [ProjectGroup, string][]).map(([k, l]) => <button key={k} type="button" className={wz.grp === k ? 'is-on' : ''} onClick={() => setWz({ ...wz, grp: k, start: k === 'devam' ? t0 : wz.start })}>{l}</button>)}</div></div>
-              <div className="jrow2">
-                <label className="jfld">Başlangıç<input type="date" className="field" value={wz.start} onChange={(e) => setWz({ ...wz, start: e.target.value })} /></label>
-                <label className="jfld">Bitiş<input type="date" className="field" value={wz.end} onChange={(e) => setWz({ ...wz, end: e.target.value })} /></label>
-              </div>
+              <div className="jfld">Ne zaman başlıyor?<div className="jchips">{([['devam', 'Şimdi'], ['sira', 'Sonra, tarihli'], ['bekle', 'Bekliyor']] as [ProjectGroup, string][]).map(([k, l]) => <button key={k} type="button" className={wz.grp === k ? 'is-on' : ''} onClick={() => setWz({ ...wz, grp: k })}>{l}</button>)}</div></div>
+              <label className="jfld">Hedef kapanış tarihi<input type="date" className="field" value={wz.end} onChange={(e) => setWz({ ...wz, end: e.target.value })} /><small className="muted">İstersen boş bırak, sonra da girebilirsin.</small></label>
             </>)}
             {wz.s === 2 && (<>
               <h3 className="wbox-h">3. Ana adımlar</h3>
               <p className="muted small">Önce 3-7 büyük adım, sırayla. Görevlere bölme sonra, sadece açık adımda.</p>
               {wz.steps.map((s, i) => (
                 <div key={i} className="jwst"><span>{i + 1}</span><span><b>{s.title}</b>{s.done_crit && <small>Tamam ölçüsü: {s.done_crit}</small>}</span>
-                  <input type="date" className="field jmini-sel" value={s.due_date || ''} aria-label="Adım tarihi" onChange={(e) => setWz({ ...wz, steps: wz.steps.map((x, j) => (j === i ? { ...x, due_date: e.target.value || null } : x)) })} />
+                  <input type="date" className="field jmini-sel" value={s.due_date || ''} aria-label="Adım hedef kapanış tarihi" title="Hedef kapanış" onChange={(e) => setWz({ ...wz, steps: wz.steps.map((x, j) => (j === i ? { ...x, due_date: e.target.value || null } : x)) })} />
                   <button type="button" className="icon-btn" aria-label="Adımı çıkar" onClick={() => setWz({ ...wz, steps: wz.steps.filter((_, j) => j !== i) })}><Icon name="close" size={13} /></button></div>
               ))}
               {!wz.steps.length && <p className="jempty">Henüz adım yok.</p>}
-              <form className="jaddstep" onSubmit={(e) => { e.preventDefault(); if (!stepIn.trim()) return; const last = wz.steps[wz.steps.length - 1]?.due_date || wz.start || t0; setWz({ ...wz, steps: [...wz.steps, { title: stepIn.trim(), done_crit: '', due_date: addDays(last, 14) }] }); setStepIn(''); }}>
+              <form className="jaddstep" onSubmit={(e) => { e.preventDefault(); if (!stepIn.trim()) return; setWz({ ...wz, steps: [...wz.steps, { title: stepIn.trim(), done_crit: '', due_date: null }] }); setStepIn(''); }}>
                 <input className="field" value={stepIn} onChange={(e) => setStepIn(e.target.value)} placeholder="Adım yaz" aria-label="Adım" />
                 <button className="btn btn-ghost bbtn-sm">Ekle</button>
               </form>
