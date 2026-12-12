@@ -55,12 +55,31 @@ export function yearDays(year: number): string[] {
   for (let m = 1; m <= 12; m++) { const n = new Date(year, m, 0).getDate(); for (let d = 1; d <= n; d++) out.push(dkey(year, m, d)); }
   return out;
 }
+/** Takvimdeki iş günü: arife yarım gün çalışılır. */
 export const workOf = (hol: Record<string, Hol>) => (k: string) => {
   if (dow(k) >= 5) return 0;
   const h = hol[k];
   if (!h) return 1;
   return h.kind === 'half' ? 0.5 : 0;
 };
+/** İzin hesabı (12 Ara, Tankut): şirket arifenin öbür yarısını ve köprüleri verir ama yıllık izinden düşer.
+ *  Bu günler tatil içinde ayrıca sayılmaz; yıl başında sabit düşülür. */
+export const leaveOf = (hol: Record<string, Hol>) => (k: string) => {
+  if (dow(k) >= 5) return 0;
+  return hol[k] ? 0 : 1;
+};
+/** Şirketin yıllık izinden düştüğü günler: köprü 1, arife yarım (0,5), kapanma (CLOSED_LEAVE). Hafta içi olanlar. */
+export function fixedLeave(year: number) {
+  const hol = holidays(year);
+  let bridge = 0, half = 0;
+  for (const [k, h] of Object.entries(hol)) {
+    if (dow(k) >= 5) continue;
+    if (h.kind === 'bridge') bridge += 1;
+    if (h.kind === 'half') half += 0.5;
+  }
+  const closed = CLOSED_LEAVE[year] || 0;
+  return { bridge, half, closed, total: bridge + half + closed };
+}
 export function tripDays(t: { start: string; end: string }): string[] {
   const o: string[] = []; let k = t.start;
   while (k <= t.end && o.length < 400) { o.push(k); k = addDays(k, 1); }
