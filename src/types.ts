@@ -51,6 +51,7 @@ export interface Project {
   done_on?: string | null;
   decisions?: Decision[];
   resources?: Resource[];
+  travel?: import('./travel').Travel | null;
 }
 export type ProjectGroup = 'devam' | 'sira' | 'bekle' | 'bitti';
 export interface Decision { what: string; why: string; date: string }

@@ -1,0 +1,255 @@
+import { useMemo, useState } from 'react';
+import { MONTHS, today } from '../dates';
+import {
+  CLOSED_LEAVE, dkey, dow, fillSuggestion, holidays, itemTotal, KIND_LABEL, longBreaks, nights, numTr, suggestions, tl, TRIP_COLORS,
+  tripCost, tripDays, uid, workOf, yearDays, type Travel, type Trip
+} from '../travel';
+
+// Yıllık seyahat planı (12 Ara, Tankut): Takvim · Tatiller · Bütçe. Taslak: artifact HLAJZX1rjAoh4kwcBPYjDK.
+
+export type TravelView = 'takvim' | 'tatiller' | 'tbutce';
+const DOW = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'];
+const DOWF = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+const short = (k: string) => { const [, m, d] = k.split('-').map(Number); return `${d} ${MONTHS[m - 1].slice(0, 3)}`; };
+const nice = (k: string) => { const [, m, d] = k.split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${DOWF[dow(k)]}`; };
+const digits = (s: string) => Number(s.replace(/\D/g, '')) || 0;
+
+export function TravelPlan({ travel, view, onSave }: { travel: Travel; view: TravelView; onSave: (t: Travel) => void }) {
+  const Y = travel.year;
+  const hol = useMemo(() => holidays(Y), [Y]);
+  const all = useMemo(() => yearDays(Y), [Y]);
+  const work = useMemo(() => workOf(hol), [hol]);
+  const [edit, setEdit] = useState<{ t: Trip; isNew: boolean } | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+
+  const trips = [...travel.trips].sort((a, b) => a.start.localeCompare(b.start));
+  const on = trips.filter((t) => t.on);
+  const leave = (t: Trip) => tripDays(t).filter((k) => k.startsWith(String(Y))).reduce((s, k) => s + work(k), 0);
+  const total = on.reduce((s, t) => s + tripCost(t), 0);
+  const usedLeave = (CLOSED_LEAVE[Y] || 0) + on.reduce((s, t) => s + leave(t), 0);
+  const left = travel.limit - total;
+  const save = (patch: Partial<Travel>) => onSave({ ...travel, ...patch });
+  const putTrip = (t: Trip) => save({ trips: travel.trips.some((x) => x.id === t.id) ? travel.trips.map((x) => (x.id === t.id ? t : x)) : [...travel.trips, t] });
+  const toggle = (t: Trip) => putTrip({ ...t, on: !t.on });
+  const newTrip = (s: string, e: string) => {
+    setDay(null);
+    setEdit({ isNew: true, t: { id: uid(), title: '', start: s, end: e, abroad: true, people: 3, on: true, mode: 'genel', est: 0, items: [], color: TRIP_COLORS[travel.trips.length % TRIP_COLORS.length] } });
+  };
+  const byDay = useMemo(() => {
+    const m: Record<string, Trip[]> = {};
+    for (const t of travel.trips) for (const k of tripDays(t)) (m[k] = m[k] || []).push(t);
+    return m;
+  }, [travel.trips]);
+
+  const kpis = (
+    <div className="tv-top">
+      <div className="tv-kpi"><small>Toplam bütçe ({on.length} tatil)</small><b>{tl(total)}</b>
+        <div className="tv-bar"><i className={travel.limit && total > travel.limit ? 'is-over' : ''} style={{ width: (travel.limit ? Math.min(100, (total / travel.limit) * 100) : 0) + '%' }} /></div></div>
+      <label className="tv-kpi"><small>Yıllık seyahat bütçem</small>
+        <input className="tv-in tv-in-b" inputMode="numeric" defaultValue={travel.limit ? travel.limit.toLocaleString('tr-TR') : ''} placeholder="ör. 250.000" key={'l' + travel.limit}
+          onBlur={(e) => { const v = digits(e.target.value); if (v !== travel.limit) save({ limit: v }); }} /></label>
+      <div className="tv-kpi"><small>{left < 0 ? 'Bütçeyi aşan' : 'Kalan'}</small><b className={left < 0 ? 'tv-red' : 'tv-ok'}>{travel.limit ? tl(Math.abs(left)) : '—'}</b></div>
+      <div className="tv-kpi"><small>Yıllık izin{CLOSED_LEAVE[Y] ? ` (kapanmanın ${CLOSED_LEAVE[Y]} günü dahil)` : ''}</small>
+        <b>{numTr(usedLeave)} / <input className="tv-in tv-in-s" inputMode="numeric" defaultValue={travel.ent} key={'e' + travel.ent} aria-label="Yıllık izin hakkı"
+          onBlur={(e) => { const v = digits(e.target.value); if (v !== travel.ent) save({ ent: v }); }} /> gün</b>
+        <div className="tv-bar"><i className={usedLeave > travel.ent ? 'is-over' : ''} style={{ width: (travel.ent ? Math.min(100, (usedLeave / travel.ent) * 100) : 0) + '%' }} /></div></div>
+    </div>
+  );
+
+  const calendar = () => {
+    const t0 = today();
+    return (<>
+      <div className="tv-legend">
+        <span><i className="tv-k-official" />Resmi tatil</span><span><i className="tv-k-bridge" />Bağlanan tatil</span>
+        <span><i className="tv-k-half" />Arife, yarım gün</span><span><i className="tv-k-closed" />Şirket kapanması</span><span><i className="tv-k-trip" />Senin tatilin</span>
+      </div>
+      <div className="tv-months">
+        {MONTHS.map((mn, mi) => {
+          const m = mi + 1, first = dow(dkey(Y, m, 1)), n = new Date(Y, m, 0).getDate();
+          const mdays = all.filter((k) => Number(k.slice(5, 7)) === m);
+          const mt = trips.filter((t) => tripDays(t).some((k) => k.startsWith(`${Y}-${String(m).padStart(2, '0')}`)));
+          return (
+            <div key={m} className="tv-month">
+              <h3>{mn}<small>{numTr(mdays.reduce((s, k) => s + work(k), 0))} iş günü</small></h3>
+              <div className="tv-grid">
+                {DOW.map((d) => <div key={d} className="tv-dow">{d}</div>)}
+                {Array.from({ length: first }, (_, i) => <span key={'b' + i} />)}
+                {Array.from({ length: n }, (_, i) => {
+                  const k = dkey(Y, m, i + 1), h = hol[k], t = (byDay[k] || [])[0];
+                  const cls = ['tv-day', h ? 'tv-' + h.kind : dow(k) >= 5 ? 'tv-we' : '', k === t0 ? 'is-today' : ''].join(' ');
+                  return (
+                    <button key={k} type="button" className={cls} onClick={() => setDay(k)} aria-label={nice(k) + (h ? ', ' + h.label : '') + (t ? ', ' + t.title : '')}>
+                      <span className="tv-n">{i + 1}</span>
+                      {t && <span className={'tv-trip' + (k === t.start ? ' s' : '') + (k === t.end ? ' e' : '') + (t.on ? '' : ' is-off')} style={{ background: t.color }} />}
+                    </button>
+                  );
+                })}
+              </div>
+              {mt.length > 0 && <div className="tv-mtrips">{mt.map((t) => (
+                <button key={t.id} type="button" onClick={() => setEdit({ t, isNew: false })}><i style={{ background: t.color }} />{t.title} · {short(t.start)}–{short(t.end)}</button>
+              ))}</div>}
+            </div>
+          );
+        })}
+      </div>
+    </>);
+  };
+
+  const list = () => (
+    <div className="tv-list">
+      {!trips.length && <p className="muted">Henüz tatil yok. “+ Tatil ekle” ile ya da takvimde bir güne dokunarak başla.</p>}
+      {trips.map((t) => (
+        <div key={t.id} className={'tv-tc' + (t.on ? '' : ' is-off')}>
+          <span className="tv-sw" style={{ background: t.color }} />
+          <button type="button" className="tv-open" onClick={() => setEdit({ t, isNew: false })}>
+            <b>{t.title}</b>
+            <small>{short(t.start)} – {short(t.end)} · {nights(t)} gece · {t.people} kişi · {t.abroad ? 'yurt dışı' : 'yurt içi'}</small>
+            <small>{numTr(leave(t))} gün yıllık izin</small>
+          </button>
+          <div className="tv-amt">{tl(tripCost(t))}<small>{t.mode === 'detay' && t.items.length ? t.items.length + ' kalem' : 'genel tahmin'}</small>
+            <label className="tv-tog"><input type="checkbox" checked={t.on} onChange={() => toggle(t)} />Toplamda</label></div>
+        </div>
+      ))}
+      <h4 className="tv-h4">Uzun tatil fırsatları (hafta sonu dahil)</h4>
+      {longBreaks(Y).map((b) => {
+        const taken = travel.trips.some((t) => t.start <= b.e && t.end >= b.s);
+        return (
+          <div key={b.s} className="tv-opp">
+            <div><b>{short(b.s)} – {short(b.e)} · {b.len} gün</b><small>{[...new Set(b.hol)].join(', ')}</small></div>
+            {taken ? <small>Planlandı</small> : <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => newTrip(b.s, b.e)}>Buraya tatil ekle</button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const budget = () => {
+    const max = Math.max(1, ...trips.map(tripCost));
+    const cats: Record<string, number> = {};
+    for (const t of on) {
+      if (t.mode === 'detay' && t.items.length) for (const i of t.items) cats[i.name || 'Adsız'] = (cats[i.name || 'Adsız'] || 0) + itemTotal(t, i);
+      else cats['Genel tahmin (henüz açılmadı)'] = (cats['Genel tahmin (henüz açılmadı)'] || 0) + tripCost(t);
+    }
+    const cm = Math.max(1, ...Object.values(cats));
+    return (<>
+      <div className="jtbl-wrap">
+        <table className="jtbl tv-bt">
+          <thead><tr><th>Tatil</th><th className="tv-hide">Tarih</th><th>Pay</th><th className="n">Tutar</th></tr></thead>
+          <tbody>
+            {trips.map((t) => (
+              <tr key={t.id} className={t.on ? '' : 'is-off'}>
+                <td><label className="tv-tog tv-tog-row"><input type="checkbox" checked={t.on} onChange={() => toggle(t)} aria-label="Toplamda" />
+                  <button type="button" className="tv-link" onClick={() => setEdit({ t, isNew: false })}>{t.title}</button></label></td>
+                <td className="tv-hide">{short(t.start)} – {short(t.end)}</td>
+                <td><div className="tv-hbar"><i style={{ width: (tripCost(t) / max) * 100 + '%', background: t.color }} /></div></td>
+                <td className="n">{tl(tripCost(t))}{!t.on && <small className="tv-out">dışarıda</small>}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td>Toplam</td><td className="tv-hide" /><td /><td className="n">{tl(total)}</td></tr>
+            {travel.limit > 0 && <tr className="tv-muted"><td>Bütçem</td><td className="tv-hide" /><td /><td className="n">{tl(travel.limit)}</td></tr>}
+          </tfoot>
+        </table>
+      </div>
+      {Object.keys(cats).length > 0 && <>
+        <h4 className="tv-h4">Kaleme göre (toplamdakiler)</h4>
+        <div className="tv-cats">{Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([n, v]) => (
+          <div key={n} className="tv-cat"><span>{n}</span><div className="tv-hbar"><i style={{ width: (v / cm) * 100 + '%' }} /></div><b>{tl(v)}</b></div>
+        ))}</div>
+      </>}
+      <p className="muted small">Bütçeyi aşarsan bir tatilin “Toplamda” işaretini kaldır; tatil takvimde soluk kalır, silinmez.</p>
+    </>);
+  };
+
+  return (
+    <section className="tv">
+      {kpis}
+      <div className="tv-actions"><button type="button" className="btn btn-primary bbtn-sm" onClick={() => newTrip(`${Y}-06-01`, `${Y}-06-07`)}>+ Tatil ekle</button></div>
+      {view === 'takvim' && calendar()}
+      {view === 'tatiller' && list()}
+      {view === 'tbutce' && budget()}
+
+      {day && (
+        <div className="jscrim" onClick={() => setDay(null)}>
+          <div className="jmodal" role="dialog" aria-modal="true" aria-label={nice(day)} onClick={(e) => e.stopPropagation()}>
+            <h3 className="wbox-h">{nice(day)}</h3>
+            {hol[day] ? <p><span className={'tv-pill tv-' + hol[day].kind}>{KIND_LABEL[hol[day].kind]}</span> <span className="muted small">{hol[day].label}</span></p>
+              : <p className="muted small">{dow(day) >= 5 ? 'Hafta sonu' : 'Çalışma günü'}</p>}
+            {(byDay[day] || []).map((t) => <button key={t.id} type="button" className="btn btn-ghost tv-wide" onClick={() => { setDay(null); setEdit({ t, isNew: false }); }}>{t.title} · {tl(tripCost(t))}</button>)}
+            <div className="jacts">
+              <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => setDay(null)}>Kapat</button>
+              <button type="button" className="btn btn-primary bbtn-sm" onClick={() => newTrip(day, day)}>Bu günden tatil ekle</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {edit && <TripSheet trip={edit.t} isNew={edit.isNew} year={Y} leave={leave} onClose={() => setEdit(null)}
+        onSave={(t) => { putTrip(t); setEdit(null); }}
+        onDelete={(t) => { save({ trips: travel.trips.filter((x) => x.id !== t.id) }); setEdit(null); }} />}
+    </section>
+  );
+}
+
+function TripSheet({ trip, isNew, year, leave, onClose, onSave, onDelete }: {
+  trip: Trip; isNew: boolean; year: number; leave: (t: Trip) => number; onClose: () => void; onSave: (t: Trip) => void; onDelete: (t: Trip) => void;
+}) {
+  const [t, setT] = useState<Trip>(trip);
+  const set = (p: Partial<Trip>) => setT((x) => ({ ...x, ...p }));
+  const sg = suggestions(t, year);
+  const have = new Set(t.items.map((i) => i.name));
+  const missing = sg.filter((s) => !have.has(s[0]));
+  const sum = t.items.reduce((s, i) => s + itemTotal(t, i), 0);
+  const setItem = (id: string, p: Partial<Trip['items'][number]>) => set({ items: t.items.map((i) => (i.id === id ? { ...i, ...p } : i)) });
+  return (
+    <div className="jscrim" onClick={onClose}>
+      <div className="jmodal tv-sheet" role="dialog" aria-modal="true" aria-label={isNew ? 'Yeni tatil' : t.title} onClick={(e) => e.stopPropagation()}>
+        <h3 className="wbox-h">{isNew ? 'Yeni tatil' : t.title || 'Tatil'}</h3>
+        <p className="muted small">{short(t.start)} – {short(t.end)} · {nights(t)} gece · {numTr(leave(t))} gün izin</p>
+        <div className="tv-f">
+          <label><small>Ad</small><input className="field" value={t.title} onChange={(e) => set({ title: e.target.value })} placeholder="ör. Kurban Bayramı, Madrid" maxLength={60} autoFocus={isNew} /></label>
+          <div className="tv-two">
+            <label><small>Başlangıç</small><input type="date" className="field" value={t.start} onChange={(e) => e.target.value && set({ start: e.target.value, end: t.end < e.target.value ? e.target.value : t.end })} /></label>
+            <label><small>Bitiş</small><input type="date" className="field" value={t.end} min={t.start} onChange={(e) => e.target.value && set({ end: e.target.value < t.start ? t.start : e.target.value })} /></label>
+          </div>
+          <div className="tv-two">
+            <label><small>Nereye</small><select className="field" value={t.abroad ? '1' : '0'} onChange={(e) => set({ abroad: e.target.value === '1' })}><option value="1">Yurt dışı</option><option value="0">Yurt içi</option></select></label>
+            <label><small>Kaç kişi</small><input type="number" className="field" min={1} max={12} value={t.people} onChange={(e) => set({ people: Math.max(1, Number(e.target.value) || 1) })} /></label>
+          </div>
+          <div className="tv-seg" role="tablist">
+            <button type="button" className={t.mode === 'genel' ? 'is-on' : ''} onClick={() => set({ mode: 'genel', est: t.items.length ? sum : t.est })}>Genel bütçe</button>
+            <button type="button" className={t.mode === 'detay' ? 'is-on' : ''} onClick={() => set({ mode: 'detay' })}>Kalem kalem</button>
+          </div>
+          {t.mode === 'genel' ? (<>
+            <label><small>Bu tatil için tahmini toplam</small><input className="field" inputMode="numeric" value={t.est ? t.est.toLocaleString('tr-TR') : ''} placeholder="ör. 120.000" onChange={(e) => set({ est: digits(e.target.value) })} /></label>
+            <p className="muted small">Sonra “Kalem kalem”e geçip detaylandırırsın. Kalem girilince toplam kalemlerden hesaplanır.</p>
+          </>) : (<>
+            <div className="tv-claude">
+              <p><b>Claude önerisi:</b> {t.abroad ? 'yurt dışı' : 'yurt içi'} {tripDays(t).length} gün, {t.people} kişi için temel kalemler. Tutarlar başlangıç tahmini, değiştir.</p>
+              <div className="tv-chips">
+                {sg.map((s) => <button key={s[0]} type="button" className="tv-chip" disabled={have.has(s[0])} onClick={() => set({ items: [...t.items, fillSuggestion(t, s)] })}>+ {s[0]}</button>)}
+                {missing.length > 0 && <button type="button" className="tv-chip" onClick={() => set({ items: [...t.items, ...missing.map((s) => fillSuggestion(t, s))] })}><b>Hepsini ekle</b></button>}
+              </div>
+            </div>
+            {t.items.map((i) => (
+              <div key={i.id} className="tv-it">
+                <input className="field" value={i.name} onChange={(e) => setItem(i.id, { name: e.target.value })} placeholder="Kalem" aria-label="Kalem" />
+                <input className="field" inputMode="numeric" value={i.amt ? i.amt.toLocaleString('tr-TR') : ''} placeholder="0" onChange={(e) => setItem(i.id, { amt: digits(e.target.value) })} aria-label="Tutar" />
+                <button type="button" className="icon-btn" aria-label="Kalemi sil" onClick={() => set({ items: t.items.filter((x) => x.id !== i.id) })}>×</button>
+                <small>{i.per ? `kişi başı × ${t.people} = ${tl(i.amt * t.people)}` : i.note}</small>
+              </div>
+            ))}
+            <button type="button" className="btn btn-ghost bbtn-sm tv-self" onClick={() => set({ items: [...t.items, { id: uid(), name: '', note: '', per: false, amt: 0 }] })}>+ Kendi kalemini ekle</button>
+            <div className="tv-tot"><span>Toplam</span><span>{tl(sum)}</span></div>
+          </>)}
+          <label className="tv-tog"><input type="checkbox" checked={t.on} onChange={() => set({ on: !t.on })} /> Yıllık toplama dahil</label>
+          <button type="button" className="btn btn-primary" onClick={() => onSave({ ...t, title: t.title.trim() || 'Tatil' })}>{isNew ? 'Tatili ekle' : 'Kaydet'}</button>
+          <div className="jacts">
+            <button type="button" className="btn btn-ghost bbtn-sm" onClick={onClose}>Vazgeç</button>
+            {!isNew && <button type="button" className="btn btn-ghost bbtn-sm tv-del" onClick={() => onDelete(t)}>Tatili sil</button>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
