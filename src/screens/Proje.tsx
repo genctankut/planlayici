@@ -21,6 +21,15 @@ interface Budget { id: string; project_id: string; name: string; planned: number
 
 const fmtDate = (d: string) => `${parse(d).getDate()} ${MONTHS[parse(d).getMonth()].slice(0, 3)}`;
 const money = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 0 }) + ' ₺';
+const num = (v: string) => { const n = Number(v.replace(/\./g, '').replace(',', '.')); return v.trim() && isFinite(n) ? n : null; };
+/** Bütçe etiketi: "harcanan / hedef". */
+const budTxt = (spent?: number | null, target?: number | null) => (target ? `${money(spent || 0)} / ${money(target)}` : money(spent || 0));
+const BudgetFields = ({ target, spent, onSave }: { target?: number | null; spent?: number | null; onSave: (p: { budget_target: number | null; budget_spent: number | null }) => void }) => (
+  <>
+    <label>Hedef bütçe (₺)<input className="field" inputMode="decimal" defaultValue={target ?? ''} placeholder="isteğe bağlı" onBlur={(e) => onSave({ budget_target: num(e.target.value), budget_spent: spent ?? null })} /></label>
+    <label>Harcanan (₺)<input className="field" inputMode="decimal" defaultValue={spent ?? ''} placeholder="isteğe bağlı" onBlur={(e) => onSave({ budget_target: target ?? null, budget_spent: num(e.target.value) })} /></label>
+  </>
+);
 const STAT_CLS: Record<StepStatus, string> = { 'Araştırılıyor': 'res', 'Planlandı': 'pl', 'Yapılıyor': 'do', 'Kontrol': 'ck', 'Tamam': 'ok' };
 
 function DayCard({ row, onSave }: { row: DayRow; onSave: (r: DayRow) => void }) {
@@ -76,6 +85,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   const [closing, setClosing] = useState<Step | null>(null);
   const [critOk, setCritOk] = useState(false);
   const [editStep, setEditStep] = useState<string | null>(null);
+  const [budTask, setBudTask] = useState<string | null>(null);
   const [sugg, setSugg] = useState<{ title: string; done_crit: string; due_date: string | null; on: boolean }[] | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -111,8 +121,18 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   const resources: Resource[] = project.resources || [];
   const loose = pt.filter((t) => !t.step_id && t.bucket !== 'someday' && !t.done_at);
   const length = project.start_date && project.end_date ? daysBetween(project.start_date, project.end_date) + 1 : null;
-  const plannedSum = budget.reduce((n, b) => n + b.planned, 0);
-  const spentSum = budget.reduce((n, b) => n + b.spent, 0);
+  // Adım/görev bütçesi: adımda tutar varsa o, yoksa görevlerinin toplamı (çift sayma yok).
+  const hasB = (x: { budget_target?: number | null; budget_spent?: number | null }) => !!(x.budget_target || x.budget_spent);
+  const stepBud = (s: Step) => {
+    if (hasB(s)) return { t: s.budget_target || 0, sp: s.budget_spent || 0 };
+    const ts = stepTasks(s, pt);
+    return { t: ts.reduce((n, x) => n + (x.budget_target || 0), 0), sp: ts.reduce((n, x) => n + (x.budget_spent || 0), 0) };
+  };
+  const stepB = steps.map(stepBud);
+  const looseB = pt.filter((t) => !t.step_id || !steps.some((s) => s.id === t.step_id));
+  const tabPlanned = budget.reduce((n, b) => n + b.planned, 0), tabSpent = budget.reduce((n, b) => n + b.spent, 0);
+  const plannedSum = budget.reduce((n, b) => n + b.planned, 0) + stepB.reduce((n, b) => n + b.t, 0) + looseB.reduce((n, x) => n + (x.budget_target || 0), 0);
+  const spentSum = budget.reduce((n, b) => n + b.spent, 0) + stepB.reduce((n, b) => n + b.sp, 0) + looseB.reduce((n, x) => n + (x.budget_spent || 0), 0);
 
   const saveProject = async (patch: Partial<Project>) => {
     onChange({ ...project, ...patch });
@@ -169,16 +189,6 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
       <button type="button" className="icon-btn" aria-label="Aşağı taşı" title="Aşağı taşı" disabled={i === ordered.length - 1} onClick={() => moveStep(s, 1)}>↓</button>
     </span>
   );
-  /** Tarih kaydırma: bu adım ve sonrakiler aynı gün kadar kayar (proje bitişi de). */
-  const shift = (s: Step, all: boolean) => {
-    const target = addDays(t0, 3);
-    const delta = s.due_date ? daysBetween(s.due_date, target) : 0;
-    if (!all) return saveStep(s, { due_date: target });
-    ordered.slice(ordered.indexOf(s)).forEach((x) => x.due_date && saveStep(x, { due_date: addDays(x.due_date, delta) }));
-    if (project.end_date) saveProject({ end_date: addDays(project.end_date, delta) });
-    flash(`${ordered.length - ordered.indexOf(s)} adım ${delta} gün kaydırıldı`);
-  };
-
   const addTask = async (title: string, step: Step | null, extra: Partial<Task> = {}) => {
     const t = await add({ title, bucket: 'project', area: world.name, project_id: project.id, step_id: step?.id ?? null, due_date: extra.due_date ?? null, from_page_id: extra.from_page_id ?? null, depends_on: extra.depends_on ?? null });
     if (step && step.status === 'Planlandı') saveStep(step, { status: 'Yapılıyor' });
@@ -203,14 +213,14 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     setBusy('steps'); setErr(null);
     try {
       const r = await claude<{ steps: { title: string; done_crit: string; due_date: string | null }[] }>('project', { mode: 'steps', name: project.name, goal: project.goal, done_crit: project.done_crit, world: world.name, start_date: project.start_date, end_date: project.end_date, existing: ordered.map((s) => s.title) }, 'plan-project');
-      setSugg(r.steps.map((s) => ({ ...s, on: true })));
+      setSugg(r.steps.map((s) => ({ ...s, due_date: null, on: true })));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
   const askTasks = async (s: Step) => {
     setBusy('tasks'); setErr(null);
     try {
       const r = await claude<{ tasks: { title: string; due_date: string | null }[] }>('project', { mode: 'tasks', name: project.name, goal: project.goal, world: world.name, step: { title: s.title, done_crit: s.done_crit, due_date: s.due_date }, existing: stepTasks(s, pt).map((t) => t.title) }, 'plan-project');
-      for (const x of r.tasks) await addTask(x.title, s, { due_date: x.due_date });
+      for (const x of r.tasks) await addTask(x.title, s);
       flash(`${r.tasks.length} görev eklendi`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
   };
@@ -299,7 +309,9 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
           {!t.done_at && t.bucket === 'project' && !lk && <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => toPlan(t)}>Planla’ya at</button>}
           {!t.done_at && prev && !t.depends_on && <button type="button" className="icon-btn" title="Öncekine bağla: o bitmeden bu başlamasın" aria-label="Öncekine bağla" onClick={() => update(t.id, { depends_on: prev.id })}><Icon name="lock" size={13} /></button>}
           {!t.done_at && t.depends_on && <button type="button" className="icon-btn" title="Bağı kaldır" aria-label="Bağı kaldır" onClick={() => update(t.id, { depends_on: null })}><Icon name="unlock" size={13} /></button>}
+          <button type="button" className={'pchip-btn' + (hasB(t) ? '' : ' jfrom-new')} title="Bütçe (isteğe bağlı)" onClick={() => setBudTask(budTask === t.id ? null : t.id)}>{hasB(t) ? budTxt(t.budget_spent, t.budget_target) : '+ ₺'}</button>
         </span>
+        {budTask === t.id && <div className="jsted jbud"><BudgetFields target={t.budget_target} spent={t.budget_spent} onSave={(p) => update(t.id, p)} /><button type="button" className="btn btn-primary bbtn-sm" onClick={() => setBudTask(null)}>Tamam</button></div>}
       </div>
     );
   };
@@ -308,7 +320,8 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     <div className="jsted">
       <label>Adım<input className="field" defaultValue={s.title} onBlur={(e) => e.target.value.trim() && saveStep(s, { title: e.target.value.trim() })} /></label>
       <label>Tamam ölçüsü<input className="field" defaultValue={s.done_crit || ''} placeholder="Ne olunca bu adım bitti?" onBlur={(e) => saveStep(s, { done_crit: e.target.value.trim() || null })} /></label>
-      <label>Tarih<input type="date" className="field" value={s.due_date || ''} onChange={(e) => saveStep(s, { due_date: e.target.value || null })} /></label>
+      <label>Hedef kapanış<input type="date" className="field" value={s.due_date || ''} onChange={(e) => saveStep(s, { due_date: e.target.value || null })} /></label>
+      <BudgetFields target={s.budget_target} spent={s.budget_spent} onSave={(p) => saveStep(s, p)} />
       <div className="jacts">
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => moveStep(s, -1)}>Yukarı</button>
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => moveStep(s, 1)}>Aşağı</button>
@@ -328,7 +341,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
       <div key={s.id} className={'jstp' + (done ? ' is-done' : ' is-fut') + (overStep === s.id ? ' is-over' : '')} {...dragProps(s, i)}>
         <span className="jnum">{done ? <Icon name="check" size={14} /> : i + 1}</span>
         <div className="jsc">
-          <div className="jsh"><b className="jst-t">{s.title}</b><StatusTag s={s.status} />{s.due_date && <span className="jsd">{fmt(s.due_date)}</span>}
+          <div className="jsh"><b className="jst-t">{s.title}</b><StatusTag s={s.status} />{s.due_date && <span className="jsd">{fmt(s.due_date)}</span>}{(() => { const b = stepBud(s); return b.t || b.sp ? <span className="jsd">{budTxt(b.sp, b.t)}</span> : null; })()}
             {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button></div>
           {!done && <p className="jcrit">Henüz açılmadı{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
           {!done && <span className="jacts"><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => saveStep(s, { status: 'Yapılıyor' })}><Icon name="unlock" size={13} /> Bu adımı da aç</button></span>}
@@ -349,6 +362,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
               {STATUSES.filter((x) => x !== 'Tamam').map((x) => <option key={x}>{x}</option>)}
             </select>
             {s.due_date && <span className={'jsd' + (isLate(s) ? ' is-late' : '')}>{fmt(s.due_date)}</span>}
+            {(() => { const b = stepBud(s); return b.t || b.sp ? <span className={'jsd' + (b.t && b.sp > b.t ? ' is-late' : '')}>{budTxt(b.sp, b.t)}</span> : null; })()}
             {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button>
           </div>
           {editing && stepEditor(s)}
@@ -356,8 +370,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
           <div className="jsp"><span className="pbar-tr"><i style={{ width: sp + '%' }} /></span><b>Adım %{sp}</b><span className="muted small">{ts.filter((t) => t.done_at).length}/{ts.length} görev</span></div>
           {isLate(s) && (
             <div className="jslip">
-              <span><b>{lateDays(s)} gün gecikti.</b> Yeni tarih {fmt(addDays(t0, 3))} olursa sonraki {ordered.length - i - 1} adım da aynı kadar kayar.</span>
-              <span className="jacts"><button type="button" className="btn btn-primary bbtn-sm" onClick={() => shift(s, true)}>Hepsini kaydır</button><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => shift(s, false)}>Sadece bu adım</button></span>
+              <span><b>Hedef tarih {lateDays(s)} gün geçti.</b> İstersen yeni hedef tarihi düzenle menüsünden gir.</span>
             </div>
           )}
           {group === 'bekle' && <div className="jslip jslip-w"><span><b>Proje bekliyor{project.wait_reason ? ': ' + project.wait_reason : ''}.</b></span><button type="button" className="btn btn-primary bbtn-sm" onClick={() => saveProject({ status: 'devam' })}>Devam ettir</button></div>}
@@ -383,7 +396,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     }}>
       <input name="t" className="field" placeholder="+ Ana adım (ör. Uçak ve otel)" aria-label="Adım" />
       <input name="c" className="field" placeholder="Tamam ölçüsü" aria-label="Tamam ölçüsü" />
-      <input name="d" type="date" className="field" aria-label="Adım tarihi" />
+      <input name="d" type="date" className="field" aria-label="Adım hedef kapanış tarihi" title="Hedef kapanış (isteğe bağlı)" />
       <button className="btn btn-ghost bbtn-sm">Ekle</button>
     </form>
   );
@@ -417,7 +430,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
             </div>
           );
         })}
-        {project.end_date && <div className="jgr"><span className="jgl">Bitiş</span><span className="jgt"><span className="jgd jgd-end" style={{ left: pos(project.end_date) + '%' }} /></span></div>}
+        {project.end_date && <div className="jgr"><span className="jgl">Hedef</span><span className="jgt"><span className="jgd jgd-end" style={{ left: pos(project.end_date) + '%' }} /></span></div>}
         {!ordered.length && <p className="muted small">Adımlara tarih verince burada yatay çizelge çıkar.</p>}
         <p className="muted small">Her adım bir öncekine bağlı: biri kayarsa sonrakiler de kayar. ◆ adım bitişleri; kırmızı çizgi bugün.</p>
       </section>
@@ -427,7 +440,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
   const tabs: [Tab, string, number | null][] = [
     ['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null], ['notlar', 'Notlar', pages.length + resources.length + decisions.length || null],
     ...(tripDays.length ? [['gun', 'Gün gün plan', tripDays.length] as [Tab, string, number]] : []),
-    ...(plannedSum > 0 || budget.length ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
+    ...(tabPlanned > 0 || budget.length ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
   ];
 
   return (
@@ -444,13 +457,10 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         </div>
         <div className="jmeta">
           <span className="jworld">{world.name} dünyası</span>
-          <label className="jdate"><Icon name="week" size={14} />
-            <input type="date" value={project.start_date || ''} onChange={(e) => saveProject({ start_date: e.target.value || null })} aria-label="Başlangıç" />
-            –
-            <input type="date" value={project.end_date || ''} onChange={(e) => saveProject({ end_date: e.target.value || null })} aria-label="Bitiş" />
+          <label className="jdate"><Icon name="flag" size={14} /> Hedef kapanış
+            <input type="date" value={project.end_date || ''} onChange={(e) => saveProject({ end_date: e.target.value || null })} aria-label="Hedef kapanış tarihi" />
           </label>
-          {project.end_date && group !== 'bitti' && <span className="jpill">Bitişe {daysBetween(t0, project.end_date)} gün</span>}
-          {group === 'sira' && project.start_date && project.start_date > t0 && <span className="jpill">{daysBetween(t0, project.start_date)} gün sonra başlıyor</span>}
+          {project.end_date && group !== 'bitti' && <span className="jpill">Hedefe {daysBetween(t0, project.end_date)} gün</span>}
         </div>
         <div className="jbig">
           <div><span className="muted small">Proje ilerlemesi</span><div className="jbig-r"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></div></div>
@@ -496,7 +506,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
               {decisions.slice(-3).reverse().map((d, k) => <div key={k} className="jdec"><small>{fmt(d.date)}</small><b>{d.what}</b>{d.why && <span>Neden: {d.why}</span>}</div>)}
               {!decisions.length && <p className="muted small">Henüz karar yok. Notlar sekmesinden ekle.</p>}
             </div>
-            {plannedSum > 0 && <div className="wbox"><h3 className="wbox-h">Bütçe</h3><div className="pbar jbar"><span>Harcanan</span><span className="pbar-tr"><i style={{ width: Math.min(100, (spentSum / plannedSum) * 100) + '%' }} /></span><span className="pbar-v">{money(spentSum)} / {money(plannedSum)}</span></div></div>}
+            {(plannedSum > 0 || spentSum > 0) && <div className="wbox"><h3 className="wbox-h">Bütçe</h3><div className="pbar jbar"><span>Harcanan</span><span className="pbar-tr"><i style={{ width: (plannedSum ? Math.min(100, (spentSum / plannedSum) * 100) : 0) + '%' }} /></span><span className="pbar-v">{money(spentSum)} / {money(plannedSum)}</span></div></div>}
           </div>
         </section>
       )}
@@ -650,7 +660,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>Toplam</td><td className="n">{money(plannedSum)}</td><td className="n">{money(spentSum)}</td><td /><td /></tr></tfoot>
+              <tfoot><tr><td>Toplam</td><td className="n">{money(tabPlanned)}</td><td className="n">{money(tabSpent)}</td><td /><td /></tr></tfoot>
             </table>
           </div>
           <QuickAdd placeholder="+ Kalem (ör. Uçak)" onAdd={(n) => addBudget(n)} />

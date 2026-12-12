@@ -35,6 +35,8 @@ export interface Task {
   step_id?: string | null; // projenin ana adımı
   depends_on?: string | null; // bu görev bitmeden başlanamaz
   from_page_id?: string | null; // doğduğu not
+  budget_target?: number | null; // isteğe bağlı hedef bütçe
+  budget_spent?: number | null; // harcanan
 }
 
 export interface Project {
@@ -65,6 +67,8 @@ export interface Step {
   done_crit: string | null;
   sort_order: number;
   done_at: string | null;
+  budget_target?: number | null;
+  budget_spent?: number | null;
 }
 
 export interface World {
