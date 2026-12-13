@@ -1792,3 +1792,19 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 /* Üst menüde Bütçe uygulamasına geçiş */
 .gtop-link { font-weight: 600; font-size: 14px; color: inherit; text-decoration: none; padding: 6px 10px; border-radius: 8px; border: 1px solid currentColor; opacity: .8; }
 .gtop-link:hover { opacity: 1; }
+/* Nottan seçip görev at (13 Ara): seçimin üstünde küçük çubuk; telefonda klavye çubuğunun üstünde */
+.pv-pick { position: fixed; z-index: 65; left: clamp(8px, calc(var(--px) - 150px), calc(100vw - 308px)); top: max(8px, calc(var(--py) - 54px)); display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--text); color: var(--cream); border-radius: 12px; box-shadow: 0 6px 20px rgba(43, 31, 23, .25); max-width: calc(100vw - 16px); }
+.pv-pick-t { font-size: 12px; opacity: .7; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.pv-pick button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: rgba(255, 255, 255, .1); color: var(--cream); font: inherit; font-size: 13px; font-weight: 600; padding: 7px 10px; border-radius: 9px; cursor: pointer; white-space: nowrap; min-height: 36px; }
+.pv-pick button:hover { background: rgba(255, 255, 255, .2); }
+@media (pointer: coarse), (max-width: 760px) {
+  .pv-pick { left: 8px; right: 8px; top: auto; bottom: calc(var(--kb) + 62px); justify-content: space-between; }
+  .pv-pick-t { display: none; }
+  .pv-pick button { min-height: 44px; font-size: 14px; }
+}
+.pv-proj { gap: 6px; max-height: 80dvh; }
+.pv-proj-t { font-size: 13px; color: var(--muted, #8a7564); }
+.pv-proj > button:not(.btn) { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line); background: var(--cream); color: var(--text); font: inherit; font-size: 15px; padding: 11px 12px; border-radius: 10px; min-height: 44px; cursor: pointer; }
+.pv-proj > button:not(.btn):hover { border-color: var(--coffee); }
+.pv-proj > button small { font-size: 12px; opacity: .6; }
+.pv-proj .pv-proj-any { font-style: italic; }
