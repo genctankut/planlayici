@@ -27,7 +27,8 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
-      workbox: { navigateFallback: base + 'index.html', globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] }
+      // Bütçe (/butce/) ayrı bir uygulama: Planlayıcı'nın çevrimdışı katmanı ona karışmasın.
+      workbox: { navigateFallback: base + 'index.html', navigateFallbackDenylist: [/\/butce\//], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['butce/**'] }
     })
   ]
 });

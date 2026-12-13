@@ -1788,3 +1788,7 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .tv-tday.is-off .tv-n { opacity: .4; }
 .tv-legend .tv-k-leave { background: var(--coffee); } .tv-legend .tv-k-free { background: color-mix(in srgb, var(--coffee) 40%, #fff); }
 .tv-legend .tv-k-hol { background: color-mix(in srgb, var(--coffee) 40%, #fff); box-shadow: inset 0 0 0 2px var(--tv-red); }
+
+/* Üst menüde Bütçe uygulamasına geçiş */
+.gtop-link { font-weight: 600; font-size: 14px; color: inherit; text-decoration: none; padding: 6px 10px; border-radius: 8px; border: 1px solid currentColor; opacity: .8; }
+.gtop-link:hover { opacity: 1; }
