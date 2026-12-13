@@ -136,6 +136,7 @@ function Shell() {
       </nav>
       <div className="gtop-end">
         <span className="mono muted small">{longDate(today()).toLocaleUpperCase('tr')}</span>
+        <a className="gtop-link" href={import.meta.env.BASE_URL + 'butce/'}>Bütçe</a>
         <button type="button" className="icon-btn" aria-label="Çıkış yap" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={18} /></button>
       </div>
     </header>
