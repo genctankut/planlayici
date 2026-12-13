@@ -8,6 +8,9 @@ import { CardBlock, EMPTY_CARD } from './CardBlock';
 import { FileBlock, removeNoteFile, uploadNoteFile } from './FileBlock';
 import { NEW_TABLE, rowsToItems, tableRows, type Folder, type Item, type Page } from './Pages';
 import type { Module } from '../modules';
+import { useStore } from '../store';
+import { supabase } from '../supabase';
+import type { Project, Step } from '../types';
 
 // Notion / OneNote gibi serbest sayfa: tam ekranda açılır, içine istediğin sırayla
 // metin, başlık, yapılacaklar, tablo, link ve hazır modüller eklenir. Yazdıkça kendiliğinden kaydeder.
@@ -173,6 +176,85 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, onTa
 }) {
   const sel = useRef('');
   const [made, setMade] = useState<string | null>(null);
+  const { add: addTask, worlds } = useStore();
+  const root = useRef<HTMLElement>(null);
+  // Seçimden görev (13 Ara, Tankut): not içinde metin seçilince "Inbox'a at" / "Planla'ya at" düğmesi çıkar.
+  const [pick, setPick] = useState<{ t: string; x: number; y: number } | null>(null);
+  const lastPt = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const check = () => {
+      const r = root.current;
+      if (!r) return;
+      const a = document.activeElement as HTMLTextAreaElement | HTMLInputElement | null;
+      let t = '';
+      let box: DOMRect | null = null;
+      if (a && r.contains(a) && 'value' in a && typeof a.selectionStart === 'number' && !a.closest('.pv-pick')) {
+        const st = a.selectionStart ?? 0, en = a.selectionEnd ?? st;
+        if (en > st) { t = a.value.slice(st, en); box = a.getBoundingClientRect(); }
+      } else {
+        const ws = window.getSelection();
+        if (ws && !ws.isCollapsed && ws.anchorNode && r.contains(ws.anchorNode)) { t = ws.toString(); if (ws.rangeCount) box = ws.getRangeAt(0).getBoundingClientRect(); }
+      }
+      t = t.replace(/\s+/g, ' ').trim();
+      if (!t || !box) { setPick(null); return; }
+      const p = lastPt.current;
+      const x = p ? p.x : box.left + box.width / 2;
+      const y = p && p.y >= box.top - 4 && p.y <= box.bottom + 4 ? p.y : box.top;
+      setPick({ t, x, y });
+    };
+    const pt = (e: MouseEvent) => { lastPt.current = { x: e.clientX, y: e.clientY }; setTimeout(check, 0); };
+    const key = () => { lastPt.current = null; setTimeout(check, 0); };
+    document.addEventListener('selectionchange', check);
+    document.addEventListener('mouseup', pt);
+    document.addEventListener('keyup', key);
+    document.addEventListener('select', check, true);
+    return () => {
+      document.removeEventListener('selectionchange', check);
+      document.removeEventListener('mouseup', pt);
+      document.removeEventListener('keyup', key);
+      document.removeEventListener('select', check, true);
+    };
+  }, []);
+  const world = worlds.find((w) => w.id === page.world_id) || null;
+  const toast = (m: string) => { setMade(m); setTimeout(() => setMade((x) => (x === m ? null : x)), 2500); };
+  // Projeye at: önce proje, sonra (varsa) adım seçilir.
+  const [toProj, setToProj] = useState<{ t: string; ps: Project[]; steps: Step[]; pr: Project | null } | null>(null);
+  const openProj = async () => {
+    if (!pick) return;
+    const t = pick.t.length > 200 ? pick.t.slice(0, 200) + '…' : pick.t;
+    setPick(null);
+    const [a, b] = await Promise.all([
+      supabase.from('plan_projects').select('*').eq('archived', false).order('created_at'),
+      supabase.from('plan_project_steps').select('*').order('sort_order')
+    ]);
+    if (a.error) return toast('Projeler açılamadı.');
+    const rank = (p: Project) => (p.world_id === page.world_id ? 0 : 1) + (p.status === 'bitti' ? 2 : 0);
+    const ps = ((a.data || []) as Project[]).sort((x, y) => rank(x) - rank(y));
+    setToProj({ t, ps, steps: ((b.data || []) as Step[]).filter((x) => !x.done_at), pr: null });
+  };
+  const toProject = async (pr: Project, st: Step | null) => {
+    if (!toProj) return;
+    const t = toProj.t;
+    setToProj(null);
+    const w = worlds.find((x) => x.id === pr.world_id);
+    const r = await addTask({ title: t, bucket: 'project', area: w?.name ?? world?.name ?? null, project_id: pr.id, step_id: st?.id ?? null, from_page_id: page.id });
+    if (!r) return toast('Atılamadı, tekrar dene.');
+    toast(`${pr.name} projesine atıldı` + (st ? ` · ${st.title}` : ''));
+  };
+  const capture = async (to: 'inbox' | 'plan') => {
+    if (!pick) return;
+    const t = pick.t.length > 200 ? pick.t.slice(0, 200) + '…' : pick.t;
+    setPick(null);
+    // Notun dünyası varsa görev o dünyaya gider (genel Inbox'ta durmaz); dünyasız (hızlı) not ise Inbox'a.
+    const row = to === 'plan'
+      ? { title: t, bucket: 'plan' as const, w_plan: true, area: world?.name ?? null, from_page_id: page.id }
+      : world
+        ? { title: t, bucket: 'plan' as const, area: world.name, from_page_id: page.id }
+        : { title: t, bucket: 'inbox' as const, from_page_id: page.id };
+    const r = await addTask(row);
+    if (!r) return toast('Atılamadı, tekrar dene.');
+    toast(to === 'plan' ? 'Planla’ya atıldı' + (world ? ` · ${world.name}` : '') : world ? `${world.name} listesine atıldı` : 'Inbox’a atıldı');
+  };
   const [title, setTitle] = useState(page.title);
   const [blocks, setBlocks] = useState<Block[]>(() => blocksOf(page));
   const [folder, setFolder] = useState(page.folder_id);
@@ -463,7 +545,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, onTa
   };
 
   return (
-    <main className="wmain pv">
+    <main className="wmain pv" ref={root}>
       <div className="pv-bar">
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={back}><Icon name="left" size={16} /> Geri</button>
         <span className="pv-where ellipsis">{where}{folder ? ' / ' + (folders.find((f) => f.id === folder)?.name || '') : ''}</span>
@@ -496,7 +578,7 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, onTa
                 {menu === b.id && (
                   <span className="wmenu wmenu-l" role="menu" onClick={(e) => e.stopPropagation()}>
                     {onTask && (sel.current || lineOf(b, null)) && (
-                      <button type="button" onClick={() => { const t = sel.current || lineOf(b, null); onTask(t); setMade(t); setMenu(null); setTimeout(() => setMade(null), 2500); }}>Görev yap: “{(sel.current || lineOf(b, null)).slice(0, 28)}”</button>
+                      <button type="button" onClick={() => { const t = sel.current || lineOf(b, null); onTask(t); setMenu(null); toast('Görev oldu: ' + t); }}>Görev yap: “{(sel.current || lineOf(b, null)).slice(0, 28)}”</button>
                     )}
                     {i > 0 && <button type="button" onClick={() => { move(i, -1); setMenu(null); }}>Yukarı taşı</button>}
                     {i < blocks.length - 1 && <button type="button" onClick={() => { move(i, 1); setMenu(null); }}>Aşağı taşı</button>}
@@ -515,9 +597,37 @@ export function PageView({ page, folders, where, onSave, onDelete, onClose, onTa
           <button type="button" className="pv-plus" onClick={() => setAdding(blocks.length - 1)}><Icon name="plus" size={15} /> Ekle: tablo, liste, fotoğraf…</button>
         )}
         <div className="pv-tail" onClick={tapEnd} aria-hidden="true" />
-        {made && <div className="pv-toast" role="status">Görev oldu: {made}</div>}
+        {made && <div className="pv-toast" role="status">{made}</div>}
       </div>
       <input ref={fileIn} type="file" hidden onChange={gotFile} aria-label="Fotoğraf ya da dosya seç" />
+
+      {pick && !toProj && (
+        <div className="pv-pick" role="toolbar" aria-label="Seçili metni göreve çevir"
+          style={{ '--px': Math.round(pick.x) + 'px', '--py': Math.round(pick.y) + 'px', '--kb': kb + 'px' } as React.CSSProperties}
+          onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+          <span className="pv-pick-t">“{pick.t.slice(0, 24)}{pick.t.length > 24 ? '…' : ''}”</span>
+          <button type="button" onClick={() => capture('inbox')}><Icon name="capture" size={15} /> {world ? world.name + ' listesine' : 'Inbox’a at'}</button>
+          <button type="button" onClick={() => capture('plan')}><Icon name="week" size={15} /> Planla’ya at</button>
+          <button type="button" onClick={openProj}><Icon name="project" size={15} /> Projeye at</button>
+        </div>
+      )}
+      {toProj && (
+        <div className="jscrim" onClick={() => setToProj(null)}>
+          <div className="jmodal pv-proj" role="dialog" aria-modal="true" aria-label="Projeye at" onClick={(e) => e.stopPropagation()}>
+            <b>{toProj.pr ? 'Hangi adıma?' : 'Hangi projeye?'}</b>
+            <span className="pv-proj-t">“{toProj.t.slice(0, 80)}”</span>
+            {!toProj.pr && (toProj.ps.length ? toProj.ps.map((p) => {
+              const has = toProj.steps.some((x) => x.project_id === p.id);
+              return <button key={p.id} type="button" onClick={() => (has ? setToProj({ ...toProj, pr: p }) : toProject(p, null))}>{p.name}<small>{worlds.find((w) => w.id === p.world_id)?.name}</small></button>;
+            }) : <span className="pv-proj-t">Henüz proje yok.</span>)}
+            {toProj.pr && (<>
+              {toProj.steps.filter((x) => x.project_id === toProj.pr!.id).map((x) => <button key={x.id} type="button" onClick={() => toProject(toProj.pr!, x)}>{x.title}</button>)}
+              <button type="button" className="pv-proj-any" onClick={() => toProject(toProj.pr!, null)}>Adım seçmeden ekle</button>
+            </>)}
+            <button type="button" className="btn btn-ghost" onClick={() => (toProj.pr ? setToProj({ ...toProj, pr: null }) : setToProj(null))}>{toProj.pr ? 'Geri' : 'Vazgeç'}</button>
+          </div>
+        </div>
+      )}
 
       {/* Telefon: klavyenin üstünde hızlı ekleme çubuğu */}
       <div className="pv-kbar" style={{ bottom: kb }} onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }}>
