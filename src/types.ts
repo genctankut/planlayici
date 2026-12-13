@@ -66,6 +66,8 @@ export interface Step {
   done_crit: string | null;
   sort_order: number;
   done_at: string | null;
+  /** Bu adım başka bir projeye bağlı (alt proje). */
+  link_project_id?: string | null;
 }
 
 export interface World {

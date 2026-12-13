@@ -17,7 +17,10 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
   const { tasks, worlds } = useStore();
   const [projects, setProjects] = useState<Project[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
-  const [sel, setSel] = useState<string | null>(null);
+  // Açılan projeler yığını: ana proje > alt proje (adım bağlantısıyla açılır), geri dönünce bir üst.
+  const [stack, setStack] = useState<string[]>([]);
+  const sel = stack.length ? stack[stack.length - 1] : null;
+  const setSel = (id: string | null) => setStack(id ? [id] : []);
   const [wz, setWz] = useState<Wz | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -38,12 +41,18 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
   const live = worlds.filter((w) => !w.archived);
   const cur = projects.find((p) => p.id === sel);
   const curWorld = cur && worlds.find((w) => w.id === cur.world_id);
-  if (cur && curWorld) return <Proje key={cur.id} world={curWorld} project={cur} onOpen={onOpen} backLabel="Projeler" onBack={() => setSel(null)} onChange={(np) => setProjects((ps) => ps.map((x) => (x.id === np.id ? np : x)))} />;
+  const parent = stack.length > 1 ? projects.find((p) => p.id === stack[stack.length - 2]) : null;
+  if (cur && curWorld) return <Proje key={cur.id} world={curWorld} project={cur} onOpen={onOpen} backLabel={parent ? parent.name : 'Projeler'} onBack={() => setStack((xs) => xs.slice(0, -1))} onChange={(np) => setProjects((ps) => ps.map((x) => (x.id === np.id ? np : x)))}
+    others={projects} onOpenProject={(id) => setStack((xs) => [...xs, id])} />;
+
+  // Bir adıma bağlı projeler (alt projeler) listede ayrı görünmez; ana projesinin içinden açılır.
+  const childIds = new Set(steps.map((s) => s.link_project_id).filter(Boolean) as string[]);
+  const shown = projects.filter((p) => !childIds.has(p.id));
 
   const stepsOf = (p: Project) => sortSteps(steps.filter((s) => s.project_id === p.id));
   const tasksOf = (p: Project) => tasks.filter((t) => t.project_id === p.id);
-  const active = projects.filter((p) => groupOf(p) === 'devam');
-  const allBlocks = projects.filter((p) => groupOf(p) === 'devam' || groupOf(p) === 'bekle').flatMap((p) => blocksOf(stepsOf(p), tasksOf(p)));
+  const active = shown.filter((p) => groupOf(p) === 'devam');
+  const allBlocks = shown.filter((p) => groupOf(p) === 'devam' || groupOf(p) === 'bekle').flatMap((p) => blocksOf(stepsOf(p), tasksOf(p)));
 
   const card = (p: Project) => {
     const st = stepsOf(p), ts = tasksOf(p), g = groupOf(p);
@@ -111,14 +120,14 @@ export function Projeler({ onOpen }: { onOpen: (t: Task) => void }) {
           <ul>
             {active.map((p) => { const os = openSteps(stepsOf(p)); return <li key={p.id}>{p.name}: {os.length ? os.map((o, k) => <span key={o.id}>{k ? '; ' : 'açık adım '}<b>{o.title}</b>, %{stepPct(o, tasksOf(p))}{o.due_date ? ', ' + fmt(o.due_date) : ''}</span>) : 'adım yok'}</li>; })}
             {allBlocks.slice(0, 4).map((b, k) => <li key={'b' + k}>{b.text}</li>)}
-            {projects.filter((p) => groupOf(p) === 'sira').map((p) => <li key={p.id}>Sırada: {p.name}{p.start_date ? ', ' + fmt(p.start_date) + ' başlıyor' : ''}</li>)}
+            {shown.filter((p) => groupOf(p) === 'sira').map((p) => <li key={p.id}>Sırada: {p.name}{p.start_date ? ', ' + fmt(p.start_date) + ' başlıyor' : ''}</li>)}
           </ul>
         </section>
       )}
 
       <div className="jgroups">
         {GROUPS.map((g) => {
-          const ps = projects.filter((p) => groupOf(p) === g.k);
+          const ps = shown.filter((p) => groupOf(p) === g.k);
           return (
             <section key={g.k} className={'jgroup jgroup-' + g.k}>
               <h2 className="jgroup-h"><i />{g.t}<small>{ps.length}</small></h2>
