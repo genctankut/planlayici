@@ -64,7 +64,7 @@ function DayCard({ row, onSave }: { row: DayRow; onSave: (r: DayRow) => void }) 
 
 export const StatusTag = ({ s }: { s: StepStatus }) => <span className={'jst jst-' + STAT_CLS[s]}>{s}</span>;
 
-export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: { world: World; project: Project; onOpen: (t: Task) => void; onChange: (p: Project) => void; onBack: () => void; backLabel?: string }) {
+export function Proje({ world, project, onOpen, onChange, onBack, backLabel, others, onOpenProject }: { world: World; project: Project; onOpen: (t: Task) => void; onChange: (p: Project) => void; onBack: () => void; backLabel?: string; others?: Project[]; onOpenProject?: (id: string) => void }) {
   const { tasks, add, update } = useStore();
   const [tab, setTab] = useState<Tab>(project.travel ? 'takvim' : 'genel');
   const [steps, setSteps] = useState<Step[]>([]);
@@ -305,11 +305,21 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
     );
   };
 
+  /** Alt proje: adım başka bir projeye bağlıysa o projeyi açan düğme. */
+  const linked = (s: Step) => {
+    const lp = s.link_project_id && others?.find((x) => x.id === s.link_project_id);
+    if (!lp || !onOpenProject) return null;
+    return <div className="jacts"><button type="button" className="btn btn-primary bbtn-sm" onClick={() => onOpenProject(lp.id)}><Icon name="project" size={13} /> {lp.name} · aç</button></div>;
+  };
   const stepEditor = (s: Step) => (
     <div className="jsted">
       <label>Adım<input className="field" defaultValue={s.title} onBlur={(e) => e.target.value.trim() && saveStep(s, { title: e.target.value.trim() })} /></label>
       <label>Tamam ölçüsü<input className="field" defaultValue={s.done_crit || ''} placeholder="Ne olunca bu adım bitti?" onBlur={(e) => saveStep(s, { done_crit: e.target.value.trim() || null })} /></label>
       <label>Tarih<input type="date" className="field" value={s.due_date || ''} onChange={(e) => saveStep(s, { due_date: e.target.value || null })} /></label>
+      {others && others.length > 1 && <label>Bağlı proje<select className="field" value={s.link_project_id || ''} onChange={(e) => saveStep(s, { link_project_id: e.target.value || null })}>
+        <option value="">Yok</option>
+        {others.filter((x) => x.id !== project.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select></label>}
       <div className="jacts">
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => moveStep(s, -1)}>Yukarı</button>
         <button type="button" className="btn btn-ghost bbtn-sm" onClick={() => moveStep(s, 1)}>Aşağı</button>
@@ -331,8 +341,9 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
         <div className="jsc">
           <div className="jsh"><b className="jst-t">{s.title}</b><StatusTag s={s.status} />{s.due_date && <span className="jsd">{fmt(s.due_date)}</span>}
             {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button></div>
-          {!done && <p className="jcrit">Henüz açılmadı{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
-          {!done && <span className="jacts"><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => saveStep(s, { status: 'Yapılıyor' })}><Icon name="unlock" size={13} /> Bu adımı da aç</button></span>}
+          {linked(s)}
+          {!done && !s.link_project_id && <p className="jcrit">Henüz açılmadı{s.done_crit ? ' · Tamam ölçüsü: ' + s.done_crit : ''}</p>}
+          {!done && !s.link_project_id && <span className="jacts"><button type="button" className="btn btn-ghost bbtn-sm" onClick={() => saveStep(s, { status: 'Yapılıyor' })}><Icon name="unlock" size={13} /> Bu adımı da aç</button></span>}
           {done && s.done_crit && <p className="jcrit"><Icon name="check" size={12} /> {s.done_crit}</p>}
           {done && ts.length > 0 && <p className="jcrit">{ts.filter((t) => t.done_at).length} görev yapıldı</p>}
           {editing && stepEditor(s)}
@@ -353,6 +364,7 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel }: {
             {arrows(s, i)}<button type="button" className="icon-btn" aria-label="Adımı düzenle" onClick={() => setEditStep(editing ? null : s.id)}><Icon name="more" size={15} /></button>
           </div>
           {editing && stepEditor(s)}
+          {linked(s)}
           {s.done_crit && <p className="jcrit"><Icon name="flag" size={12} /> <b>Tamam ölçüsü:</b> {s.done_crit}</p>}
           <div className="jsp"><span className="pbar-tr"><i style={{ width: sp + '%' }} /></span><b>Adım %{sp}</b><span className="muted small">{ts.filter((t) => t.done_at).length}/{ts.length} görev</span></div>
           {isLate(s) && (
