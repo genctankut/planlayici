@@ -26,10 +26,17 @@ export function weekTasks(tasks: Task[], from = today()): Task[] {
     );
 }
 
+// "Bu hafta bir ara": Planla'da haftaya konmuş ama günü belli olmayan işler (bu hafta ve listenin kapsadığı hafta).
+export function someWeekTasks(tasks: Task[], from = today()): Task[] {
+  const weeks = new Set([mondayOf(from), mondayOf(weekRange(from)[1])]);
+  return tasks.filter((t) => t.bucket === 'plan' && !t.scheduled_date && !!t.plan_week && weeks.has(t.plan_week) && (!t.done_at || t.done_at.slice(0, 10) === today()));
+}
+
 export function WeekList({ onOpen, day, tap }: { onOpen: (t: Task) => void; day?: string; tap?: (t: Task) => boolean }) {
-  const { tasks } = useStore();
+  const { tasks, toggleDone } = useStore();
   const from = day || today();
   const list = weekTasks(tasks, from);
+  const some = someWeekTasks(tasks, from);
   let last = '';
   return (
     <div className="bweek-wrap">
@@ -52,6 +59,23 @@ export function WeekList({ onOpen, day, tap }: { onOpen: (t: Task) => void; day?
               </div>
             );
           })}
+        </div>
+      </section>
+      <section className="bpanel bweek bsome" aria-label="Bu hafta bir ara">
+        <h2 className="bpanel-h">Bu hafta bir ara <span className="bpanel-n">{some.filter((t) => !t.done_at).length}</span></h2>
+        {some.length === 0 && <p className="muted small">Günü belli olmayan iş yok.</p>}
+        <div className="bweek-list">
+          {some.map((t) => (
+            <div key={t.id} className={'bsome-i' + (t.done_at ? ' is-done' : '')}>
+              <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at} aria-label={t.done_at ? 'Geri al' : 'Tamamlandı'} onClick={() => toggleDone(t)}>
+                {t.done_at && <Icon name="check" size={14} />}
+              </button>
+              <button type="button" className={'bweek-i' + modeClass(t)} onClick={() => !(tap && tap(t)) && onOpen(t)}>
+                <span className="ellipsis">{label(t)}</span>
+                <span className={'bchip ' + (isWork(t) ? 'bchip-work' : 'bchip-life')}>{t.area || 'Dünya'}</span>
+              </button>
+            </div>
+          ))}
         </div>
       </section>
     </div>

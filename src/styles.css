@@ -1836,3 +1836,9 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
   .pnewbox-add .pkind-b { flex: 1; justify-content: center; }
 }
 .pc-late { color: var(--clay); }
+/* Bugün: Bu hafta bir ara (15 Ara 2026) — buradan tikle kapatılır */
+.bsome-i { display: flex; align-items: center; gap: 8px; }
+.bsome-i .bweek-i { flex: 1; min-width: 0; }
+.bsome-i .checkbox { width: 22px; height: 22px; border-radius: 7px; flex: none; }
+.bsome-i.is-done .ellipsis { text-decoration: line-through; color: var(--faded); }
+.bsome-i.is-done .checkbox { background: var(--coffee); border-color: var(--coffee); color: #fff; }
