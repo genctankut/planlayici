@@ -35,6 +35,9 @@ export interface Task {
   step_id?: string | null; // projenin ana adımı
   depends_on?: string | null; // bu görev bitmeden başlanamaz
   from_page_id?: string | null; // doğduğu not
+  kind?: 'task' | 'event'; // event: takvim etkinliği (tik yok, Google'a süresiyle gider)
+  end_time?: string | null; // etkinlik bitiş saati
+  all_day?: boolean; // tüm gün etkinlik
 }
 
 export interface Project {
@@ -129,4 +132,17 @@ export function timeFromText(text: string): { time: string; title: string } | nu
     return { time, title: title || text.trim() };
   }
   return null;
+}
+
+// Görev / takvim etkinliği (15 Ara 2026)
+export const isEvent = (t: Pick<Task, 'kind'>) => t.kind === 'event';
+const hhmm = (s: string) => s.slice(0, 5);
+export function plusHour(tm: string): string {
+  const [h, m] = tm.split(':').map(Number);
+  const x = Math.min(h * 60 + m + 60, 23 * 60 + 59);
+  return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
+}
+export function evLabel(t: Pick<Task, 'all_day' | 'time_of_day' | 'end_time'>): string {
+  if (t.all_day || !t.time_of_day) return 'Tüm gün';
+  return t.end_time ? `${hhmm(t.time_of_day)}–${hhmm(t.end_time)}` : hhmm(t.time_of_day);
 }

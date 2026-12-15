@@ -29,7 +29,7 @@ import { describeCode, fetchDaily, weatherEmoji, type DayWeather } from '../weat
 import { Icon } from '../components/Icon';
 import { ZoomCtl } from '../components/Zoom';
 import { ago, claude, ClaudeError, loadClaude, type WeekBrief } from '../claude';
-import type { DayPart, Task, WorkEvent, World } from '../types';
+import { evLabel, isEvent, plusHour, type DayPart, type Task, type WorkEvent, type World } from '../types';
 
 // Hafta içi gün 3 bölüm: Sabah 06–08, İş 08–17, 17 sonrası.
 // Saati olan iş saatine göre; saatsiz iş sürüklendiği bölümde; hiç bilgi yoksa İş dünyası İş'e, diğerleri 17 sonrası'na.
@@ -85,7 +85,7 @@ const norm = (s: string) => s.toLocaleLowerCase('tr').replace(/\s+/g, ' ');
 const isVip = (e: WorkEvent) => { const a = norm(e.attendees || ''); return VIP.some((v) => a.includes(v)); };
 
 // Toplantı satırı: işaretlemek için dokun. Masaüstünde sürükleyip çöpe bırak; telefonda uzun bas ve sürükle ya da çöp düğmesi.
-function MeetPick({ e, on, onPick, onHide }: { e: WorkEvent; on: boolean; onPick: (e: WorkEvent) => void; onHide: (e: WorkEvent) => void }) {
+function MeetPick({ e, on, onPick, onHide, onToTask }: { e: WorkEvent; on: boolean; onPick: (e: WorkEvent) => void; onHide: (e: WorkEvent) => void; onToTask: (e: WorkEvent) => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: 'ev:' + evKey(e), data: { ev: e } });
   return (
     <div ref={setNodeRef} className={'pmeet-row' + (isDragging ? ' is-dragging' : '')}>
@@ -94,6 +94,7 @@ function MeetPick({ e, on, onPick, onHide }: { e: WorkEvent; on: boolean; onPick
         <span className="pc-time">{e.all_day ? 'Gün' : hm(e.starts_at)}</span>
         <span className="pmeet-t">{e.title}</span>
       </button>
+      <button type="button" className="pmeet-hide" aria-label="Görev olarak ekle" title="Görev olarak ekle (toplantı yerinde kalır)" onClick={() => onToTask(e)}><Icon name="plus" size={13} /></button>
       <button type="button" className="pmeet-hide" aria-label="Katılmayacağım, gizle" title="Katılmayacağım, gizle" onClick={() => onHide(e)}><Icon name="trash" size={13} /></button>
     </div>
   );
@@ -119,15 +120,51 @@ function Trash({ show }: { show: boolean }) {
   );
 }
 
-// Yeni iş kutusu: yaz, Enter. Eklenen iş sol menüdeki Planlanacaklar listesine gider.
-function NewBox({ onAdd }: { onAdd: (title: string) => void }) {
+// Yeni iş kutusu: yaz, Enter. Görev → Planlanacaklar. Etkinlik → seçilen güne, saat aralığı ya da tüm gün; Google Takvim'e de gider.
+export type NewEv = { title: string; day: string; start: string | null; end: string | null; allDay: boolean };
+function NewBox({ onAdd, onAddEv, defDay }: { onAdd: (title: string) => void; onAddEv: (e: NewEv) => void; defDay: string }) {
   const [v, setV] = useState('');
+  const [ev, setEv] = useState(false);
+  const [day, setDay] = useState(defDay);
+  const [st, setSt] = useState('');
+  const [en, setEn] = useState('');
+  const [allDay, setAllDay] = useState(false);
+  useEffect(() => setDay(defDay), [defDay]);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const t = v.trim();
+    if (!t) return;
+    if (!ev) onAdd(t);
+    else {
+      const whole = allDay || !st;
+      onAddEv({ title: t, day: day || defDay, start: whole ? null : st, end: whole ? null : en && en > st ? en : plusHour(st), allDay: whole });
+      setSt(''); setEn('');
+    }
+    setV('');
+  };
   return (
     <div className="pnewbox">
-      <form className="pnewbox-add" onSubmit={(e) => { e.preventDefault(); const t = v.trim(); if (t) { onAdd(t); setV(''); } }}>
-        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder="Yeni iş yaz, Enter ile ekle" aria-label="Yeni iş ekle" enterKeyHint="done" />
+      <form className="pnewbox-add" onSubmit={submit}>
+        <div className="pkind" role="group" aria-label="Tür">
+          <button type="button" className={'pkind-b' + (!ev ? ' is-on' : '')} aria-pressed={!ev} onClick={() => setEv(false)}>Görev</button>
+          <button type="button" className={'pkind-b' + (ev ? ' is-on' : '')} aria-pressed={ev} onClick={() => setEv(true)}><Icon name="week" size={13} /> Etkinlik</button>
+        </div>
+        <input className="field" value={v} onChange={(e) => setV(e.target.value)} placeholder={ev ? 'Etkinlik adı (ör. Diş hekimi)' : 'Yeni iş yaz, Enter ile ekle'} aria-label={ev ? 'Yeni etkinlik' : 'Yeni iş ekle'} enterKeyHint="done" />
         <button type="submit" className="btn btn-primary pbtn-sm" disabled={!v.trim()}><Icon name="plus" size={15} /> Ekle</button>
       </form>
+      {ev && (
+        <div className="pnewev">
+          <label>Gün <input type="date" className="field" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+          <label className="pnewev-ad"><input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> Tüm gün</label>
+          {!allDay && (
+            <>
+              <label>Başla <input type="time" className="field" value={st} onChange={(e) => { setSt(e.target.value); if (e.target.value && (!en || en <= e.target.value)) setEn(plusHour(e.target.value)); }} /></label>
+              <label>Bitir <input type="time" className="field" value={en} onChange={(e) => setEn(e.target.value)} /></label>
+            </>
+          )}
+          <small className="muted">Telefonundaki Google Takvim'e de düşer (en geç 2 saatte).</small>
+        </div>
+      )}
     </div>
   );
 }
@@ -180,6 +217,7 @@ function Card({
   const cls =
     'pc pc-' + kind +
     (task.recurrence_id ? ' is-rout' : '') +
+    (isEvent(task) ? ' is-ev' : '') +
     (task.done_at ? ' is-done' : '') +
     (picked ? ' is-picked' : '') +
     (isDragging ? ' is-ghost' : '') +
@@ -217,7 +255,9 @@ function Card({
           />
         ) : (
           <span className="pc-title" title={task.claude_title ? task.title : undefined}>
-            {task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
+            {isEvent(task)
+              ? <span className="pc-time pc-evt"><Icon name="week" size={11} /> {evLabel(task)} </span>
+              : task.time_of_day && <span className="pc-time">{shortTime(task.time_of_day)} </span>}
             {task.recurrence_id && <span className="pc-rout"><Icon name="repeat" size={12} label="Rutin" /> </span>}
             {label(task)}
             {other && <span className="pc-wd">{task.area}</span>}
@@ -262,6 +302,7 @@ function DayCol({
   picks,
   onPickEv,
   onHideEv,
+  onEvToTask,
   picking,
   onTap,
   onTapPart,
@@ -277,6 +318,7 @@ function DayCol({
   picks: Set<string>;
   onPickEv: (e: WorkEvent) => void;
   onHideEv: (e: WorkEvent) => void;
+  onEvToTask: (e: WorkEvent) => void;
   picking: boolean;
   onTap: (day: string) => void;
   render: (t: Task) => React.ReactNode;
@@ -319,7 +361,7 @@ function DayCol({
               {work && openWork && (
                 <div className="pwork-list">
                   <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
-                  {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
+                  {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} onToTask={onEvToTask} />)}
                 </div>
               )}
               {work && !openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
@@ -339,7 +381,7 @@ function DayCol({
         {openWork && (
           <div className="pwork-list">
             <p className="pwork-hint">Gireceklerini işaretle. Gitmeyeceğini çöpe sürükle.</p>
-            {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} />)}
+            {events.map((e) => <MeetPick key={e.id} e={e} on={picks.has(evKey(e))} onPick={onPickEv} onHide={onHideEv} onToTask={onEvToTask} />)}
           </div>
         )}
         {!openWork && going.map((e) => <MeetChip key={e.id} e={e} />)}
@@ -519,7 +561,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
     list.splice(i, 0, t);
     const moved = t.scheduled_date !== day || t.bucket !== 'plan';
     // Başka bölüme geçen işin saati o bölüme uymuyorsa saat kalkar (bölüm saati belirler).
-    const dropTime = !!part && !!t.time_of_day && hourPart(t.time_of_day) !== part;
+    const dropTime = !!part && !!t.time_of_day && hourPart(t.time_of_day) !== part && !isEvent(t);
     const patch: Partial<Task> = {
       ...(moved ? { bucket: 'plan' as const, scheduled_date: day, plan_week: null, w_plan: false, needs_review: false, w_inbox: false } : {}),
       day_part: part,
@@ -573,6 +615,17 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   const addNew = async (title: string) => {
     const t = await add({ title, bucket: 'plan', scheduled_date: null, w_plan: true });
     if (t) say('Planlanacaklara eklendi');
+  };
+  const addEvent = async (n: NewEv) => {
+    const t = await add({ title: n.title, bucket: 'plan', scheduled_date: n.day, kind: 'event', time_of_day: n.start, end_time: n.end, all_day: n.allDay });
+    if (t) say(`${DAY_LONG[(parse(n.day).getDay() + 6) % 7]} ${n.allDay ? 'tüm gün' : n.start} etkinlik eklendi`);
+  };
+  // İş toplantısından görev: toplantı yerinde kalır, aynı gün ve saate görev eklenir.
+  const evToTask = async (e: WorkEvent) => {
+    const d = new Date(e.starts_at);
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const t = await add({ title: e.title, bucket: 'plan', scheduled_date: day, area: 'İş', time_of_day: e.all_day ? null : hm(e.starts_at) });
+    if (t) say('Görev olarak eklendi');
   };
   const toWorld = (id: string, w: string) => {
     const t = find(id);
@@ -765,7 +818,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         onDragEnd={onDragEnd}
         onDragCancel={() => { setDropAt(null); setDragging(null); setDragEv(null); }}
       >
-        <NewBox onAdd={addNew} />
+        <NewBox onAdd={addNew} onAddEv={addEvent} defDay={start <= t0 && t0 <= end ? t0 : start} />
         <WeekCol tasks={weekly} picking={!!picked} onTap={() => picked && toWeek(picked.id)} render={(t) => card(t, 'mini')} />
         {showHidden && hiddenEvents.length > 0 && (
           <div className="phidden">
@@ -791,6 +844,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
                 picks={picks}
                 onPickEv={pickEv}
                 onHideEv={hideEv}
+                onEvToTask={evToTask}
                 picking={!!picked}
                 onTap={(day) => picked && toDay(picked.id, day, pickTime || null)}
                 onTapPart={(day, part) => picked && (pickTime ? toDay(picked.id, day, pickTime) : placeAt(picked.id, day, part, null))}

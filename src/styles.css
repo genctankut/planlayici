@@ -1808,3 +1808,30 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .pv-proj > button:not(.btn):hover { border-color: var(--coffee); }
 .pv-proj > button small { font-size: 12px; opacity: .6; }
 .pv-proj .pv-proj-any { font-style: italic; }
+
+/* Görev / takvim etkinliği (15 Ara 2026). Etkinlik: deniz mavisi, tik kutusu yok. */
+:root { --evc: #2F7E8C; --evc-bg: #E2F0F1; }
+.pkind { display: inline-flex; flex: none; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: #fff; }
+.pkind-b { border: 0; background: transparent; padding: 0 10px; min-height: 38px; font-size: 13px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.pkind-b.is-on { background: var(--coffee); color: var(--on-coffee); }
+.pkind-b + .pkind-b.is-on { background: var(--evc); }
+.pnewev { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--muted); }
+.pnewev label { display: inline-flex; align-items: center; gap: 6px; }
+.pnewev .field { padding: 6px 8px; font-size: 14px; background: #fff; width: auto; }
+.pnewev small { flex-basis: 100%; }
+.pnewev-ad { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.pnewev-ad input { width: 18px; height: 18px; accent-color: var(--evc); }
+.pc.is-ev, .pday .pc.is-ev.is-world { background: var(--evc-bg); border-left: 4px solid var(--evc); }
+.pc-evt { color: var(--evc); display: inline-flex; align-items: center; gap: 2px; }
+.btask.is-ev, .prow.is-ev { background: var(--evc-bg); border-left: 4px solid var(--evc); }
+.btask.is-ev .mono, .prow.is-ev .prow-tm { color: var(--evc); }
+.ev-mark { width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--evc); }
+.evfields { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 16px; }
+.evfields .daytime-c { display: flex; align-items: center; gap: 8px; }
+.evfields .daytime-c .label { margin: 0; }
+.evconv { align-self: flex-start; color: var(--evc); }
+@media (max-width: 560px) {
+  .pnewbox-add { flex-wrap: wrap; }
+  .pnewbox-add .pkind { flex-basis: 100%; }
+  .pnewbox-add .pkind-b { flex: 1; justify-content: center; }
+}

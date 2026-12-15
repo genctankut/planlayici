@@ -29,6 +29,9 @@ export interface NewTask {
   step_id?: string | null;
   depends_on?: string | null;
   from_page_id?: string | null;
+  kind?: 'task' | 'event';
+  end_time?: string | null;
+  all_day?: boolean;
 }
 
 interface Store {
@@ -231,7 +234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback(async (n: NewTask) => {
     // Başlıkta saat yazılıysa (ör. "20:30 RTS Hyrox") saati alana al; tarihliyse takvime girer.
-    const tt = n.scheduled_date && !n.time_of_day ? timeFromText(n.title) : null;
+    const tt = n.scheduled_date && !n.time_of_day && !n.all_day ? timeFromText(n.title) : null;
     const row = {
       title: tt ? tt.title : n.title,
       bucket: n.bucket,
@@ -245,6 +248,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...(n.step_id ? { step_id: n.step_id } : {}),
       ...(n.depends_on ? { depends_on: n.depends_on } : {}),
       ...(n.from_page_id ? { from_page_id: n.from_page_id } : {}),
+      ...(n.kind === 'event' ? { kind: 'event', end_time: n.end_time ?? null, all_day: !!n.all_day } : {}),
       waiting_since: n.bucket === 'waiting' ? today() : null,
       sort_order: Date.now() / 1e6,
       source: 'app'
@@ -342,7 +346,7 @@ export function todayTasks(tasks: Task[]): Task[] {
       x.scheduled_date != null &&
       // Biten iş yalnızca kendi gününde (üstü çizili) görünür; geçmiş günden bugün bitirilen iş ekrandan kalkar.
       // Bitmemiş geçmiş işler "gecikti" etiketiyle bugüne taşınır.
-      (x.done_at ? x.scheduled_date === t : x.scheduled_date <= t)
+      (x.done_at || x.kind === 'event' ? x.scheduled_date === t : x.scheduled_date <= t)
   );
 }
 
@@ -350,7 +354,7 @@ export function todayTasks(tasks: Task[]): Task[] {
 export function lateTasks(tasks: Task[]): Task[] {
   const t = today();
   return tasks
-    .filter((x) => x.bucket === 'plan' && x.scheduled_date != null && x.scheduled_date < t && !x.done_at)
+    .filter((x) => x.bucket === 'plan' && x.scheduled_date != null && x.scheduled_date < t && !x.done_at && x.kind !== 'event')
     .sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!) || (a.time_of_day || '99').localeCompare(b.time_of_day || '99'));
 }
 

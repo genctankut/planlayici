@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Bucket, Task } from '../types';
+import { isEvent, plusHour, type Bucket, type Task } from '../types';
 import { useStore } from '../store';
 import { addDays, today, DAY_SHORT, mondayOf, planWeekStart, parse } from '../dates';
 import { useSide } from '../side';
@@ -81,6 +81,16 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
 
   if (!task) return null;
   const dest = currentDest(task);
+  const ev = isEvent(task);
+  // Görev ↔ etkinlik. Etkinliğe çevrilen işin günü yoksa bugün; saati yoksa tüm gün; bitiş başlangıç + 1 saat.
+  const toEvent = () => {
+    const tm = task.time_of_day ? task.time_of_day.slice(0, 5) : null;
+    update(task.id, {
+      kind: 'event', all_day: !tm, end_time: tm ? plusHour(tm) : null,
+      ...(task.bucket !== 'project' && (!task.scheduled_date || task.bucket !== 'plan') ? { bucket: 'plan' as const, scheduled_date: task.scheduled_date || today(), w_plan: false, plan_week: null, w_inbox: false, needs_review: false } : {})
+    });
+  };
+  const toTask = () => update(task.id, { kind: 'task', all_day: false, end_time: null });
 
   const saveTitle = () => {
     const v = title.trim();
@@ -91,6 +101,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   const saveTime = (v: string) => {
     if (v === (task.time_of_day || '').slice(0, 5)) return;
     const p: Partial<Task> = { time_of_day: v };
+    if (isEvent(task)) Object.assign(p, { all_day: false, ...(!task.end_time || task.end_time.slice(0, 5) <= v ? { end_time: plusHour(v) } : {}) });
     if (task.bucket !== 'project') {
       if (!task.scheduled_date) Object.assign(p, { scheduled_date: today(), w_plan: false, plan_week: null });
       if (task.bucket !== 'plan') Object.assign(p, { bucket: 'plan' as const, w_inbox: false, needs_review: false });
@@ -102,7 +113,7 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
     <div className="sheet-backdrop" onClick={() => { saveTitle(); onClose(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label="İşi düzenle" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
-          <label htmlFor="sheet-title" className="label">Görev</label>
+          <label htmlFor="sheet-title" className="label">{ev ? 'Takvim etkinliği' : 'Görev'}</label>
           <button type="button" className="icon-btn" aria-label="Kapat" onClick={() => { saveTitle(); onClose(); }}>
             <Icon name="close" />
           </button>
@@ -174,17 +185,36 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
                 </label>
               )}
               <label className="daytime-c">
-                <span className="label">Saat{!task.scheduled_date ? ' (bugüne eklenir)' : ''}</span>
+                <span className="label">{ev ? 'Başlangıç' : 'Saat'}{!task.scheduled_date ? ' (bugüne eklenir)' : ''}</span>
                 <input id="sheet-time" type="time" className="field" value={time}
                   onChange={(e) => { setTime(e.target.value); if (/^\d{2}:\d{2}$/.test(e.target.value)) saveTime(e.target.value); }} />
               </label>
             </div>
             {task.time_of_day && (
-              <button type="button" className="text-btn" onClick={() => { setTime(''); update(task.id, { time_of_day: null }); }}>
+              <button type="button" className="text-btn" onClick={() => { setTime(''); update(task.id, ev ? { time_of_day: null, end_time: null, all_day: true } : { time_of_day: null }); }}>
                 Saati kaldır
               </button>
             )}
           </div>
+        )}
+
+        {ev && !task.done_at && (
+          <div className="evfields">
+            <label className="pnewev-ad"><input type="checkbox" checked={!!task.all_day}
+              onChange={(e) => update(task.id, e.target.checked ? (setTime(''), { all_day: true, time_of_day: null, end_time: null }) : { all_day: false, ...(task.time_of_day ? {} : (setTime('09:00'), { time_of_day: '09:00', end_time: '10:00' })) })} /> Tüm gün</label>
+            {!task.all_day && task.time_of_day && (
+              <label className="daytime-c">
+                <span className="label">Bitiş</span>
+                <input type="time" className="field" value={(task.end_time || '').slice(0, 5)}
+                  onChange={(e) => /^\d{2}:\d{2}$/.test(e.target.value) && update(task.id, { end_time: e.target.value })} />
+              </label>
+            )}
+          </div>
+        )}
+        {!task.done_at && !task.recurrence_id && (
+          <button type="button" className="btn btn-ghost evconv" onClick={ev ? toTask : toEvent}>
+            <Icon name={ev ? 'check' : 'week'} size={16} /> {ev ? 'Göreve çevir' : 'Takvim etkinliğine çevir'}
+          </button>
         )}
 
         {task.bucket === 'waiting' && (

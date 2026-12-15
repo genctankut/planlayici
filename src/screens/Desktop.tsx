@@ -8,7 +8,7 @@ import { SplitCapture, WeekList } from '../components/WeekList';
 import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { dayList, dayTitle, hm, isFollow, isWork, missAlert, nextEvent, nowHM, shortDay, untilText, WORK } from '../today';
-import type { Task, WorkEvent } from '../types';
+import { evLabel, isEvent, type Task, type WorkEvent } from '../types';
 import { useDndMonitor, useDraggable, useDroppable, type DragMoveEvent, type DragOverEvent } from '@dnd-kit/core';
 import { useSide } from '../side';
 import { WorldPick, useMoveWorld } from '../components/WorldPick';
@@ -95,17 +95,21 @@ function BTask({ t, onOpen, tap, dropAt }: { t: Task; onOpen: (t: Task) => void;
       {...attributes}
       {...listeners}
       title="Tutup sürükle: listede yukarı/aşağı sırala ya da öbür sütuna at (İş ↔ diğer dünya)"
-      className={'btask' + (t.done_at ? ' is-done' : '') + modeClass(t) + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '') + mark}
+      className={'btask' + (isEvent(t) ? ' is-ev' : '') + (t.done_at ? ' is-done' : '') + modeClass(t) + (soon ? ' is-hot' : '') + (isDragging ? ' is-dragging' : '') + mark}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`, zIndex: 30, position: 'relative' } : undefined}
     >
+      {isEvent(t) ? (
+        <span className="ev-mark" title="Takvim etkinliği" aria-label="Takvim etkinliği"><Icon name="week" size={15} /></span>
+      ) : (
       <button type="button" className="checkbox" aria-pressed={!!t.done_at || fol} aria-label={t.done_at ? 'Geri al' : fol ? 'Takip ediliyor: dokun, tamamen kapat' : 'Tamamlandı'} onClick={() => toggleDone(t)} title={fol ? 'Takip ediliyor. Cevap gelince turuncu tike dokun: tamamen kapanır' : undefined}>
         {(t.done_at || fol) && <Icon name="check" size={14} />}
       </button>
+      )}
       <button type="button" className="btask-body" onClick={() => !tap(t) && onOpen(t)} title={t.claude_title ? t.title : undefined}>
         <span className="btask-title">{label(t)}</span>
-        {(t.time_of_day || (t.area && !isWork(t)) || late || t.recurrence_id) && (
+        {(t.time_of_day || isEvent(t) || (t.area && !isWork(t)) || late || t.recurrence_id) && (
           <span className="btask-meta">
-            {t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
+            {isEvent(t) ? <b className="mono">{evLabel(t)}</b> : t.time_of_day && <b className="mono">{t.time_of_day.slice(0, 5)}</b>}
             {t.area && !isWork(t) && <span className="bchip bchip-life">{t.area}</span>}
             {t.recurrence_id && <Icon name="repeat" size={12} label="Rutin" />}
             {late && <span className="bchip bchip-late">gecikti</span>}
