@@ -21,7 +21,7 @@ const collide: CollisionDetection = (args) => {
   const hits = pointerWithin(args).filter((h) => String(h.id) !== 'card:' + String(args.active.id));
   return hits.length ? hits.sort((a, b) => rank(String(a.id)) - rank(String(b.id))) : rectIntersection(args);
 };
-import { eventsOn, evKey, label, useStore } from '../store';
+import { eventsOn, evKey, label, lateTasks, useStore } from '../store';
 import { supabase } from '../supabase';
 import { inInbox, useSide } from '../side';
 import { addDays, DAY_LONG, DAY_SHORT, mondayOf, MONTHS, parse, planWeekStart, shortTime, today } from '../dates';
@@ -530,6 +530,9 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
   // Bir gün: bir ara planlanacaklar (someday). Sol menüde kapalı durur, dokununca açılır.
   const someday = open.filter((t) => t.bucket === 'someday' && !t.project_id && !t.scheduled_date && !inInbox(t));
   const [openSome, setOpenSome] = useState(false);
+  // Gecikenler: geçmiş güne planlanıp yapılmamış işler. Güne sürükle (ya da dokun-seç) ile yeniden planlanır.
+  const late = lateTasks(tasks);
+  const [openLate, setOpenLate] = useState(false);
   const [openClaude, setOpenClaude] = useState(false);
   const worldPool = (w: string) => open.filter((t) => t.area === w && !t.needs_review && ((t.bucket === 'plan' && !t.scheduled_date) || (t.bucket === 'someday' && !t.project_id)));
   const weekEvents = days.map((d) => eventsOn(events, d));
@@ -742,6 +745,12 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       <PlanSec id="panel:someday" title="Bir gün" n={someday.length} open={openSome} onToggle={() => setOpenSome((v) => !v)} picking={!!picked} onTap={() => picked && toSomeday(picked.id)}>
         {someday.length === 0 && <div className="pempty">Boş. Bir ara yapılacakları buraya sürükle.</div>}
         {someday.map((t) => card(t, 'mini', t.area ? <span className="pc-wd pc-wd-s">{t.area}</span> : undefined))}
+      </PlanSec>
+      <PlanSec id="sec:late" title="Gecikenler" n={late.length} open={openLate} onToggle={() => setOpenLate((v) => !v)}>
+        {late.length === 0 && <div className="pempty">Geciken iş yok.</div>}
+        {late.map((t) => card(t, 'mini', (
+          <span className="pc-wd pc-wd-s pc-late">{parse(t.scheduled_date!).getDate()} {MONTHS[parse(t.scheduled_date!).getMonth()].slice(0, 3)}{t.area ? ' · ' + t.area : ''}</span>
+        )))}
       </PlanSec>
       <PlanSec id="sec:claude" title="Claude önerileri" n={suggested.length} open={openClaude} onToggle={() => setOpenClaude((v) => !v)}
         action={suggested.length > 1 ? (

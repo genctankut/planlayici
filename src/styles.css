@@ -1835,3 +1835,4 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
   .pnewbox-add .pkind { flex-basis: 100%; }
   .pnewbox-add .pkind-b { flex: 1; justify-content: center; }
 }
+.pc-late { color: var(--clay); }
