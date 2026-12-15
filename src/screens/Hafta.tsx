@@ -71,7 +71,7 @@ const pointY = (e: Event) => ('touches' in e ? ((e as TouchEvent).touches[0] || 
 type DropAt = { id: string; after: boolean } | null;
 
 // Haftalık Planlama: 7 gün yan yana (dünyaya bırakma sol menüde), altta Inbox / Onay bekleyenler / Claude önerileri / Planlanacaklar (dünyalarda Plan'a atılanlar).
-// Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık metni düzeltir.
+// Kart sürüklenir ya da dokunup seçilir, sonra güne veya dünyaya dokunulur. Çift tık görev penceresini açar.
 
 const hm = (s: string) => new Date(s).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
@@ -213,6 +213,7 @@ function Card({
   // Gün kartları kendi aralarında sıralanır: üstüne bırakılan kart önüne/arkasına girer.
   const drop = useDroppable({ id: 'card:' + task.id, disabled: kind !== 'day' });
   const [val, setVal] = useState(task.title);
+  const lastTap = useRef(0);
   useEffect(() => setVal(task.title), [task.title, editing]);
   const cls =
     'pc pc-' + kind +
@@ -233,7 +234,11 @@ function Card({
       {...attributes}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button,input')) return;
-        if (e.detail === 2) return onEdit(task, null);
+        // Çift tık / çift dokunuş: görev penceresi (Tamamla, hatırlat, saat…). Tek: seç.
+        const now = Date.now();
+        const dbl = e.detail === 2 || now - lastTap.current < 350;
+        lastTap.current = dbl ? 0 : now;
+        if (dbl) return onOpen ? onOpen(task) : onEdit(task, null);
         onPick(task);
       }}
     >
@@ -724,7 +729,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
       }}
       onEdit={onEdit}
       editing={editId === t.id}
-      onOpen={onOpen}
+      onOpen={(x) => { setPicked(null); onOpen(x); }}
     >
       {kind === 'day' && !t.recurrence_id && !t.done_at && (
         <button type="button" className="pc-back" aria-label="Günden çıkar" title="Günden çıkar" onClick={() => toInbox(t.id)}>
