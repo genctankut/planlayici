@@ -883,6 +883,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         <div className="pickbar" role="status">
           <span className="ellipsis">“{picked.title}” seçildi. Şimdi bir güne, bölüme, bir kartın üstüne, soldaki dünyaya ya da Planlanacaklar / Bir gün başlığına dokun.</span>
           <label className="pickbar-time">Saat <input type="time" value={pickTime} onChange={(e) => setPickTime(e.target.value)} aria-label="Saat" /></label>
+          <button type="button" className="pickbar-open" onClick={() => { const t = find(picked.id); setPicked(null); if (t) onOpen(t); }}>Ayrıntılar · Tamamla</button>
           <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
         </div>
       )}
@@ -891,6 +892,7 @@ export function Hafta({ onOpen, onGoWorld }: { onOpen: (t: Task) => void; onGoWo
         <div className="pickbar pickbar-m" role="dialog" aria-label="Seçili işi yerleştir">
           <div className="pickbar-top">
             <span className="ellipsis">“{picked.title}”</span>
+            <button type="button" className="pickbar-open" onClick={() => { const t = find(picked.id); setPicked(null); if (t) onOpen(t); }}>Ayrıntılar · Tamamla</button>
             <button type="button" onClick={() => setPicked(null)}>Vazgeç</button>
           </div>
           <div className="pickbar-tl">
