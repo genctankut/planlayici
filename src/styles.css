@@ -1842,3 +1842,4 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .bsome-i .checkbox { width: 22px; height: 22px; border-radius: 7px; flex: none; }
 .bsome-i.is-done .ellipsis { text-decoration: line-through; color: var(--faded); }
 .bsome-i.is-done .checkbox { background: var(--coffee); border-color: var(--coffee); color: #fff; }
+.sheet-done { align-self: flex-start; }

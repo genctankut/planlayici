@@ -55,7 +55,7 @@ const PHONE_DESTS: [Dest, string][] = [
 ];
 
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
-  const { update, remove, addRecurrence, worlds } = useStore();
+  const { update, remove, addRecurrence, worlds, toggleDone } = useStore();
   const { wide } = useSide();
   const [title, setTitle] = useState('');
   const [repeatRule, setRepeatRule] = useState<string | null>(null);
@@ -121,6 +121,12 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         <textarea id="sheet-title" className="field" rows={2} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} />
         {(task.link || firstUrl(task.title)) && (
           <LinkChip url={(task.link || firstUrl(task.title))!} />
+        )}
+
+        {!ev && (
+          <button type="button" className={'btn ' + (task.done_at ? 'btn-ghost' : 'btn-primary') + ' sheet-done'} onClick={() => { saveTitle(); toggleDone(task); if (!task.done_at) onClose(); }}>
+            <Icon name="check" size={16} /> {task.done_at ? 'Geri al (tamamlanmadı)' : 'Tamamla'}
+          </button>
         )}
 
         {task.claude_note && (
