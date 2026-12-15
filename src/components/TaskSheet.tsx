@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isEvent, plusHour, type Bucket, type Task } from '../types';
 import { useStore } from '../store';
-import { addDays, today, DAY_SHORT, mondayOf, planWeekStart, parse } from '../dates';
+import { addDays, today, DAY_SHORT, DAY_LONG, MONTHS, mondayOf, planWeekStart, parse, weekdayIndex } from '../dates';
 import { useSide } from '../side';
 import { RepeatPick } from './RepeatPick';
 import { Icon } from './Icon';
@@ -54,6 +54,12 @@ const PHONE_DESTS: [Dest, string][] = [
   ['inbox', 'Inbox']
 ];
 
+function remindText(d: string, tm: string): string {
+  const t0 = today();
+  const day = d === t0 ? 'Bugün' : d === addDays(t0, 1) ? 'Yarın' : `${parse(d).getDate()} ${MONTHS[parse(d).getMonth()]} ${DAY_LONG[weekdayIndex(d)]}`;
+  return `${day} ${tm}`;
+}
+
 export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { update, remove, addRecurrence, worlds, toggleDone } = useStore();
   const { wide } = useSide();
@@ -61,6 +67,9 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
   const [repeatRule, setRepeatRule] = useState<string | null>(null);
   const [showRepeat, setShowRepeat] = useState(false);
   const [time, setTime] = useState('');
+  const [remind, setRemind] = useState(false);
+  const [rDay, setRDay] = useState('');
+  const [rTime, setRTime] = useState('');
   const [lists, setLists] = useState<{ id: string; title: string; world: string; blocks: Block[] }[] | null>(null);
 
   useEffect(() => {
@@ -70,6 +79,9 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
       setRepeatRule(null);
       setShowRepeat(false);
       setLists(null);
+      setRemind(false);
+      setRDay(task.scheduled_date || addDays(today(), 1));
+      setRTime(task.time_of_day ? task.time_of_day.slice(0, 5) : '08:30');
     }
   }, [task]);
 
@@ -124,10 +136,55 @@ export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () =>
         )}
 
         {!ev && (
-          <button type="button" className={'btn ' + (task.done_at ? 'btn-ghost' : 'btn-primary') + ' sheet-done'} onClick={() => { saveTitle(); toggleDone(task); if (!task.done_at) onClose(); }}>
-            <Icon name="check" size={16} /> {task.done_at ? 'Geri al (tamamlanmadı)' : 'Tamamla'}
-          </button>
+          <div className="sheet-acts">
+            <button type="button" className={'btn ' + (task.done_at ? 'btn-ghost' : 'btn-primary') + ' sheet-done'} onClick={() => { saveTitle(); toggleDone(task); if (!task.done_at) onClose(); }}>
+              <Icon name="check" size={16} /> {task.done_at ? 'Geri al (tamamlanmadı)' : 'Tamamla'}
+            </button>
+            {!task.done_at && task.bucket !== 'project' && (
+              <button type="button" className={'btn btn-ghost sheet-remind' + (remind ? ' is-on' : '')} aria-expanded={remind} onClick={() => setRemind((v) => !v)}>
+                <span aria-hidden="true">🔔</span> Bana hatırlat
+              </button>
+            )}
+          </div>
         )}
+        {!ev && !task.done_at && task.scheduled_date && task.time_of_day && task.bucket === 'plan' && !remind && (
+          <p className="remind-on"><span aria-hidden="true">🔔</span> Takvimden hatırlatılacak: {remindText(task.scheduled_date, task.time_of_day.slice(0, 5))}</p>
+        )}
+        {remind && !task.done_at && (() => {
+          // Hatırlatma = işin günü + saati. Saatli iş Google Takvim'e bildirimli gider (2 saatte bir aktarılır).
+          const now = new Date();
+          const hmNow = now.getHours() * 60 + now.getMinutes();
+          const t0 = today();
+          const sat = addDays(mondayOf(t0), 5);
+          const opts: [string, string, string][] = [
+            ...(hmNow < 19 * 60 ? [['Bu akşam 20:00', t0, '20:00'] as [string, string, string]] : []),
+            ['Yarın 08:30', addDays(t0, 1), '08:30'],
+            ['Yarın akşam 20:00', addDays(t0, 1), '20:00'],
+            ...(sat > addDays(t0, 1) ? [['Cumartesi 10:00', sat, '10:00'] as [string, string, string]] : []),
+            ['Haftaya Pzt 08:30', addDays(mondayOf(t0), 7), '08:30']
+          ];
+          const set = (d: string, tm: string) => {
+            update(task.id, {
+              scheduled_date: d, time_of_day: tm,
+              ...(task.bucket !== 'project' ? { bucket: 'plan' as const, w_plan: false, plan_week: null, w_inbox: false, needs_review: false, day_part: null } : {})
+            });
+            setTime(tm);
+            setRemind(false);
+          };
+          return (
+            <div className="remind-box">
+              <div className="chips">
+                {opts.map(([l, d, tm]) => <button key={l} type="button" className="pill pill-sm" onClick={() => set(d, tm)}>{l}</button>)}
+              </div>
+              <div className="remind-own">
+                <input type="date" className="field" value={rDay} onChange={(e) => setRDay(e.target.value)} aria-label="Hatırlatma günü" />
+                <input type="time" className="field" value={rTime} onChange={(e) => setRTime(e.target.value)} aria-label="Hatırlatma saati" />
+                <button type="button" className="btn btn-primary pbtn-sm" disabled={!rDay || !/^\d{2}:\d{2}$/.test(rTime)} onClick={() => set(rDay, rTime)}>Kur</button>
+              </div>
+              <small className="muted">İş o güne o saatle yerleşir; telefonuna Google Takvim'den bildirim gelir. 2 saatten yakın hatırlatmalar biraz gecikebilir.</small>
+            </div>
+          );
+        })()}
 
         {task.claude_note && (
           <div className="claude-note"><Icon name="spark" size={14} /> <span>{task.claude_note}</span></div>

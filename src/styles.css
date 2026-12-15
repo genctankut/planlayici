@@ -1843,3 +1843,10 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .bsome-i.is-done .ellipsis { text-decoration: line-through; color: var(--faded); }
 .bsome-i.is-done .checkbox { background: var(--coffee); border-color: var(--coffee); color: #fff; }
 .sheet-done { align-self: flex-start; }
+/* Görev penceresi: Tamamla + Bana hatırlat (15 Ara 2026) */
+.sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-remind.is-on { background: var(--ochre-bg); }
+.remind-box { display: flex; flex-direction: column; gap: 8px; background: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.remind-own { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.remind-own .field { width: auto; padding: 6px 8px; }
+.remind-on { margin: 0; font-size: 13px; color: var(--muted); }
