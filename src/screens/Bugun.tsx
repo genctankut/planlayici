@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { buildTask } from '../capture';
 import { WeekList, guessWork } from '../components/WeekList';
 import { dayList, dayTitle, hm, isFollow, isWork, nowHM, WORK } from '../today';
-import type { Task } from '../types';
+import { isEvent, type Task } from '../types';
 import { WorldPick } from '../components/WorldPick';
 import { QuickNote } from '../components/QuickNote';
 import { ModeHint, ModeMini, modeClass, useModeTap, type TapMode } from '../components/TaskModes';
@@ -59,9 +59,9 @@ export function Bugun({ onOpen, onInbox }: { onOpen: (t: Task) => void; onInbox:
             past: new Date(e.ends_at || e.starts_at).getTime() < Date.now()
           }))
         : []),
-      ...mine.filter((t) => t.time_of_day).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), task: t, title: label(t), meet: false }))
+      ...mine.filter((t) => t.time_of_day && !t.all_day).map((t) => ({ key: t.id, time: t.time_of_day!.slice(0, 5), end: isEvent(t) && t.end_time ? t.end_time.slice(0, 5) : null, task: t, title: label(t), meet: false }))
     ].sort((x, y) => (x.time || '00:00').localeCompare(y.time || '00:00'));
-    return [...timed, ...mine.filter((t) => !t.time_of_day).map((t) => ({ key: t.id, time: null, task: t, title: label(t), meet: false }))];
+    return [...timed, ...mine.filter((t) => !t.time_of_day || t.all_day).map((t) => ({ key: t.id, time: null, task: t, title: label(t), meet: false }))];
   };
   const workRows = rows(true);
   const lifeRows = rows(false);
@@ -71,7 +71,7 @@ export function Bugun({ onOpen, onInbox }: { onOpen: (t: Task) => void; onInbox:
   const row = (r: Row) => {
     const t = r.task;
     return (
-      <div key={r.key} className={'prow' + (r.meet ? ' is-meet' : '') + (t?.done_at ? ' is-done' : '') + (t ? modeClass(t) : '') + (r.past ? ' is-past' : '')}>
+      <div key={r.key} className={'prow' + (r.meet ? ' is-meet' : '') + (t && isEvent(t) ? ' is-ev' : '') + (t?.done_at ? ' is-done' : '') + (t ? modeClass(t) : '') + (r.past ? ' is-past' : '')}>
         {r.time && (
           <span className="prow-tm mono">{r.time}{r.end && <small>{r.end}</small>}</span>
         )}
@@ -85,12 +85,15 @@ export function Bugun({ onOpen, onInbox }: { onOpen: (t: Task) => void; onInbox:
             </span>
           )}
         </button>
-        {t && !t.done_at && !isFollow(t) && (
+        {t && !t.done_at && !isFollow(t) && !isEvent(t) && (
           <button type="button" className="prow-mv" aria-label="Dünyasını değiştir (İş ↔ diğer)" title="Taşı: İş ↔ diğer dünya" onClick={() => setMv(t)}>
             <Icon name="swap" size={17} />
           </button>
         )}
-        {t && (
+        {t && isEvent(t) && (
+          <span className="ev-mark" title="Takvim etkinliği" aria-label="Takvim etkinliği"><Icon name="week" size={15} /></span>
+        )}
+        {t && !isEvent(t) && (
           <button type="button" className={'checkbox' + (t.done_at ? ' is-on' : '')} aria-pressed={!!t.done_at || isFollow(t)} aria-label={t.done_at ? 'Geri al' : isFollow(t) ? 'Takip ediliyor: dokun, tamamen kapat' : 'Tamamlandı'} onClick={() => toggleDone(t)} title={isFollow(t) ? 'Takip ediliyor. Cevap gelince turuncu tike dokun: tamamen kapanır' : undefined}>
             {(t.done_at || isFollow(t)) && <Icon name="check" size={14} />}
           </button>
