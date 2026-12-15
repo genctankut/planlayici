@@ -1850,3 +1850,6 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .remind-own { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .remind-own .field { width: auto; padding: 6px 8px; }
 .remind-on { margin: 0; font-size: 13px; color: var(--muted); }
+.pickbar .pickbar-open { background: var(--cream); color: var(--text); border-color: var(--cream); font-weight: 600; }
+.pickbar-m .pickbar-top .pickbar-open { margin-left: auto; }
+.pickbar-m .pickbar-top .pickbar-open + button { margin-left: 0; }
