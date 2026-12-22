@@ -1,6 +1,7 @@
 // Projeler için Claude ucu (12 Ara). Anahtar yalnızca sunucuda (ANTHROPIC_API_KEY ya da plan_secrets).
 // body.mode: 'steps' → 3-7 ana adım (tamam ölçüsü + tarih) önerir; 'tasks' → açık adımı 3-7 göreve böler;
 // 'trip' → bir tatil için bütçe kalemleri + genel tahmin (TL) önerir (12 Ara, seyahat planı).
+// 'pay' → tatil kalemlerinin hangi bütçe ayında ödeneceğini (ve taksit) önerir (22 Ara, bütçeye aktarım).
 // Harcama plan-claude ile aynı tabloya (plan_claude_usage) yazılır, aynı aylık tavan geçerli.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.10.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -103,6 +104,31 @@ Gidilen yere ÖZEL kalemler öner: ör. Schengen vizesi, seyahat sağlık sigort
   return { total, note: String(r.note ?? '').slice(0, 200), items };
 }
 
+const PAY_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['items'],
+  properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'month', 'inst', 'why'], properties: {
+    id: { type: 'string' }, month: { type: 'string', description: 'YYYY-MM, ilk ödeme ayı' },
+    inst: { type: 'integer', description: 'taksit sayısı, 1-12' }, why: { type: 'string', description: 'en çok 8 kelime' } } } } }
+};
+// deno-lint-ignore no-explicit-any
+async function pay(uid: string, b: any) {
+  const now = istDate().slice(0, 7);
+  const t = b.trip ?? {};
+  const tripMonth = isDate(t.start) ? t.start.slice(0, 7) : now;
+  // deno-lint-ignore no-explicit-any
+  const items = (Array.isArray(t.items) ? t.items : []).slice(0, 30).map((x: any) => ({ id: cut(x.id, 40), name: cut(x.name, 80), amt: Math.round(Number(x.amt) || 0) }));
+  if (!items.length) return { items: [] };
+  const system = `Tankut'un tatil bütçesinin ÖDEME TAKVİMİNİ çıkarıyorsun: her kalem hangi ay ödenir, kaç taksit. ${STYLE}
+Bu ay ${now}. Tatil ${tripMonth} ayında. Ay bu aydan önce olamaz.
+Kurallar: uçak bileti genelde 2-4 ay önce alınır (kredi kartıyla 2-3 taksit olabilir); konaklama 1-3 ay önce ya da tatil ayında; vize ve sigorta 1-2 ay önce; yarış/konser/maç bileti erken; harç pulu, yemek, günlük nakit, ulaşım içi, yakıt, hediyelik tatil ayında, tek çekim. Tatil yakınsa (2 aydan az) her şeyi bu aydan tatil ayına sığdır. Büyük tutarları (20.000 TL üstü) aylara yaymak için taksit öner. Her kalem için kısa gerekçe yaz.`;
+  const user = `Tatil: ${cut(t.title, 120) || '-'} (${t.abroad ? 'yurt dışı' : 'yurt içi'}), ${isDate(t.start) ? t.start : '-'} – ${isDate(t.end) ? t.end : '-'}\n\nKALEMLER (id | ad | TL):\n${items.map((i: { id: string; name: string; amt: number }) => `${i.id} | ${i.name} | ${i.amt}`).join('\n')}`;
+  const r = await callClaude(uid, system, user, PAY_SCHEMA);
+  const ok = new Set(items.map((i: { id: string }) => i.id));
+  const okMonth = (m: unknown) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m) ? (m < now ? now : m) : tripMonth;
+  // deno-lint-ignore no-explicit-any
+  return { items: (r.items ?? []).filter((x: any) => ok.has(String(x.id))).map((x: any) => ({ id: String(x.id), month: okMonth(x.month), inst: Math.max(1, Math.min(12, Math.round(Number(x.inst) || 1))), why: String(x.why ?? '').slice(0, 80) })) };
+}
+
 // deno-lint-ignore no-explicit-any
 async function project(uid: string, b: any) {
   const today = istDate();
@@ -135,7 +161,7 @@ Deno.serve(async (req) => {
     if (!uid) return json({ error: 'auth', message: 'Oturum yok.' }, 401);
     // deno-lint-ignore no-explicit-any
     const body: any = await req.json().catch(() => ({}));
-    return json(body.mode === 'trip' ? await trip(uid, body) : await project(uid, body));
+    return json(body.mode === 'trip' ? await trip(uid, body) : body.mode === 'pay' ? await pay(uid, body) : await project(uid, body));
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
     console.error(e);

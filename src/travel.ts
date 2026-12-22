@@ -3,11 +3,13 @@
 import { addDays, parse } from './dates';
 
 export type Cur = 'TRY' | 'EUR';
-export interface TripItem { id: string; name: string; note: string; per: boolean; amt: number; cur?: Cur }
+export interface TripItem { id: string; name: string; note: string; per: boolean; amt: number; cur?: Cur; pay?: string; inst?: number; why?: string }
 export interface Trip {
   id: string; title: string; start: string; end: string; abroad: boolean; people: number;
   on: boolean; mode: 'genel' | 'detay'; est: number; estCur?: Cur; items: TripItem[]; color: string;
   ai?: TripAi | null;
+  // Bütçeye aktarım (22 Ara): genel bütçede ödeme ayı/taksit; gönderildiyse bütçe planı ve zaman.
+  estPay?: string; estInst?: number; budgetPlanId?: string | null; sentAt?: string | null;
 }
 export interface TripAi { total: number; note: string; items: { name: string; note: string; per: boolean; amt: number }[]; at: string }
 export interface Travel { year: number; ent: number; limit: number; trips: Trip[]; eur?: { rate: number; date: string; manual?: boolean } | null }
@@ -141,3 +143,19 @@ export function fillSuggestion(t: Trip, s: ReturnType<typeof suggestions>[number
   return { id: uid(), name, note: u === 'gece' ? n + ' gece' : u === 'gun' ? d + ' gün' : u === 'kisi' ? `${p} kişi × ${amt.toLocaleString('tr-TR')} TL` : note, per: false, amt: u === 'gece' ? amt * n : u === 'gun' ? amt * d : u === 'kisi' ? amt * p : amt };
 }
 export const emptyTravel = (year: number): Travel => ({ year, ent: 20, limit: 0, trips: [] });
+
+/** Bütçeye gidecek ödeme satırları: kalem kalemse kalemler, değilse tek "Genel bütçe" satırı (id 'est'). */
+export interface PayRow { id: string; name: string; amt: number; cur: Cur; pay: string; inst: number; why?: string }
+export function payRows(t: Trip): PayRow[] {
+  const month = (t.start || '').slice(0, 7);
+  if (t.mode === 'detay' && t.items.length)
+    return t.items.filter((i) => i.amt > 0).map((i) => ({ id: i.id, name: i.name || 'Kalem', amt: i.per ? i.amt * Math.max(1, t.people) : i.amt, cur: i.cur || 'TRY', pay: i.pay || month, inst: i.inst || 1, why: i.why }));
+  return Number(t.est) > 0 ? [{ id: 'est', name: 'Genel bütçe', amt: Number(t.est), cur: t.estCur || 'TRY', pay: t.estPay || month, inst: t.estInst || 1 }] : [];
+}
+/** Bütçe uygulamasındaki seyahat planı biçimi (settings.plans[].lineItems). Planlayıcı kalemleri 'pl-' ile başlar. */
+export function budgetPlanOf(t: Trip) {
+  return {
+    name: t.title, startDate: t.start, endDate: t.end, destination: t.abroad ? 'Yurt dışı' : 'Yurt içi',
+    lineItems: payRows(t).map((r) => ({ id: 'pl-' + t.id + '-' + r.id, name: r.name, planned: Math.round(r.amt), currency: r.cur, paymentMonth: r.pay, installments: r.inst, note: 'Planlayıcıdan' }))
+  };
+}
