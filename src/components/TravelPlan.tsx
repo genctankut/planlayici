@@ -4,7 +4,7 @@ import { claude, ClaudeError } from '../claude';
 import { supabase } from '../supabase';
 import {
   dkey, fixedLeave, leaveOf, dow, fillSuggestion, holidays, itemTotal, KIND_LABEL, longBreaks, nights, numTr, suggestions, tl, TRIP_COLORS,
-  tripCost, tripDays, uid, workOf, yearDays, HARC, eur, fetchEurRate, flatItems, toTL, payRows, budgetPlanOf, type Cur, type Travel, type Trip, type TripAi
+  tripCost, tripDays, uid, workOf, yearDays, HARC, eur, fetchEurRate, flatItems, toTL, payRows, budgetPlanOf, budgetMonth, type Cur, type Travel, type Trip, type TripAi
 } from '../travel';
 
 // Yıllık seyahat planı (12 Ara, Tankut): Takvim · Tatiller · Bütçe. Taslak: artifact HLAJZX1rjAoh4kwcBPYjDK.
@@ -368,15 +368,22 @@ function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void;
     if (error) return setErr('Bütçeye yazılamadı: ' + error.message);
     onSent({ budgetPlanId: String(data), sentAt: new Date().toISOString() });
   };
+  const undo = async () => {
+    setSending(true); setErr(null);
+    const { error } = await supabase.rpc('plan_trip_from_budget', { p_trip_id: t.id });
+    setSending(false);
+    if (error) return setErr('Geri alınamadı: ' + error.message);
+    onSent({ budgetPlanId: null, sentAt: null });
+  };
   if (!rows.length) return null;
   const linked = plans?.find((p) => p.id === target);
   return (
     <div className="tv-pay">
       <div className="tv-pay-h"><b>Ödeme planı · Bütçe</b>{t.sentAt && <small>Bütçeye gönderildi: {new Date(t.sentAt).toLocaleDateString('tr-TR')}</small>}</div>
-      <p className="muted small">Her kalemin hangi bütçe ayında ödeneceğini ve taksit sayısını seç. Onaylayınca bütçe uygulamasında “Seyahat” planı olarak görünür.</p>
+      <p className="muted small">Her kalemin hangi ay ödeneceğini (takvim ayı) ve taksit sayısını seç. Bütçede ay 26'sından sonraki aya sayıldığı için ödeme bütçede bir sonraki ayda görünür.</p>
       {rows.map((r) => (
         <div key={r.id} className="tv-payrow">
-          <span className="tv-payn">{r.name}<small>{r.cur === 'EUR' ? eur(r.amt) : tl(r.amt)}{r.why ? ' · ' + r.why : ''}</small></span>
+          <span className="tv-payn">{r.name}<small>{r.cur === 'EUR' ? eur(r.amt) : tl(r.amt)} · bütçede {ym(budgetMonth(r.pay))}{r.why ? ' · ' + r.why : ''}</small></span>
           <input type="month" className="field" value={r.pay} aria-label={r.name + ' ödeme ayı'} onChange={(e) => e.target.value && setRow(r.id, { pay: e.target.value, why: '' })} />
           <label className="tv-inst"><input type="number" className="field" min={1} max={12} value={r.inst} aria-label="Taksit" onChange={(e) => setRow(r.id, { inst: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })} /><small>taksit</small></label>
         </div>
@@ -390,11 +397,12 @@ function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void;
           </select>
         </label>
       )}
-      <p className="muted small">İlk ödeme: {ym(rows.map((r) => r.pay).sort()[0] || '')}{linked ? ` · “${linked.name}” planına eklenir, oradaki eski kalemler kalır.` : ''}</p>
+      <p className="muted small">İlk ödeme: {ym(rows.map((r) => r.pay).sort()[0] || '')} (bütçede {ym(budgetMonth(rows.map((r) => r.pay).sort()[0] || ''))}){linked ? ` · “${linked.name}” planına eklenir, oradaki eski kalemler kalır.` : ''}</p>
       {err && <p className="tv-red">{err}</p>}
       <button type="button" className="btn btn-primary" disabled={sending || !t.on} onClick={send} title={!t.on ? 'Yıllık toplama dahil değil' : undefined}>
         {sending ? 'Gönderiliyor…' : t.sentAt ? 'Onayla ve bütçeyi güncelle' : 'Onayla ve bütçeye gönder'}
       </button>
+      {t.sentAt && <button type="button" className="btn btn-ghost bbtn-sm" disabled={sending} onClick={undo}>Onayı geri al (bütçeden çıkar)</button>}
     </div>
   );
 }
