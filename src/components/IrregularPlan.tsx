@@ -9,14 +9,24 @@ import { IRR_GROUPS, IRR_STATE_LABEL, canSend, irrBudgetPlan, irrSig, irrState, 
 
 const ym = (s: string) => { const [y, m] = s.split('-').map(Number); return y && m ? `${MONTHS[m - 1]} ${y}` : '—'; };
 const digits = (s: string) => Number(s.replace(/\D/g, '')) || 0;
-interface BudgetIrr { id: string; name: string; plannerIrrId: string | null; date: string | null; budget: number; group: string | null; installments: number | null }
+interface BudgetIrr { id: string; name: string; plannerIrrId: string | null; date: string | null; budget: number; group: string | null; installments: number | null; itemId: string | null; note: string | null }
 
 export function IrregularPlan({ data, onSave }: { data: Irregular; onSave: (d: Irregular) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [inBudget, setInBudget] = useState<BudgetIrr[] | null>(null);
-  const items = data.items;
-  const save = (patch: Partial<Irregular>) => onSave({ ...data, ...patch });
+  // Bütçede elle girilmiş düzensiz giderler listeye AKTİF ve "Bütçede" olarak gelir (22 Ara, Tankut).
+  // Her çizimde türetilir; ilk kayıtta kalıcı olur (proje listesinin yeniden yüklenmesiyle yarışmaz).
+  const items = useMemo(() => {
+    const have = new Set(data.items.map((i) => i.budgetId).filter(Boolean));
+    const add: IrrItem[] = (inBudget || []).filter((b) => !b.plannerIrrId && !have.has(b.id)).map((b) => {
+      const g = (['basic', 'personal', 'travel'].includes(b.group || '') ? b.group : 'personal') as IrrGroup;
+      const it: IrrItem = { id: 'b' + b.id.replace(/-/g, '').slice(0, 10), budgetId: b.id, budgetItemId: b.itemId || undefined, name: b.name, amt: Math.round(Number(b.budget) || 0), date: b.date || '', inst: Number(b.installments) || 1, group: g, note: b.note || '', why: 'bütçede elle girilmiş', ok: true };
+      return { ...it, sent: irrSig(it) };
+    });
+    return add.length ? [...data.items, ...add] : data.items;
+  }, [data.items, inBudget]);
+  const save = (patch: Partial<Irregular>) => onSave({ ...data, items, ...patch });
   const put = (id: string, p: Partial<IrrItem>) => save({ items: items.map((i) => (i.id === id ? { ...i, ...p } : i)) });
   const loadBudget = () => supabase.rpc('plan_budget_irregular_list').then(({ data: d, error }) => setInBudget(error ? [] : ((d || []) as BudgetIrr[])));
   useEffect(() => { loadBudget(); }, []);
@@ -27,7 +37,9 @@ export function IrregularPlan({ data, onSave }: { data: Irregular; onSave: (d: I
   const dirty = states.some((s) => s === 'pending' || s === 'changed' || s === 'leaving');
   const inB = states.filter((s) => s === 'budget').length;
   const noDate = items.filter((i) => i.ok && !i.date).length;
-  const manual = (inBudget || []).filter((b) => !b.plannerIrrId);
+  const limit = data.limit || 0;
+  const left = limit - total;
+  const all = items.reduce((s, i) => s + (i.amt || 0), 0);
 
   const groups = useMemo(() => {
     const m = new Map<string, IrrItem[]>();
@@ -62,9 +74,15 @@ export function IrregularPlan({ data, onSave }: { data: Irregular; onSave: (d: I
   return (
     <section className="tv dg">
       <div className="tv-top">
-        <div className="tv-kpi"><small>Aktif toplam ({data.year})</small><b>{tl(total)}</b><small>{okItems.length} / {items.length} gider aktif · hepsi {tl(items.reduce((s, i) => s + (i.amt || 0), 0))}</small></div>
-        <div className="tv-kpi"><small>Ayda ayrılacak pay</small><b>{tl(total / 12)}</b><small>yıllık toplam ÷ 12</small></div>
-        <div className="tv-kpi"><small>Bütçede</small><b>{inB} / {items.filter(canSend).length}</b><small>{data.sentAt ? 'son gönderim ' + new Date(data.sentAt).toLocaleDateString('tr-TR') : 'henüz gönderilmedi'}</small></div>
+        <div className="tv-kpi"><small>Aktif toplam ({okItems.length} / {items.length} gider)</small><b>{tl(total)}</b>
+          <div className="tv-bar"><i className={limit && total > limit ? 'is-over' : ''} style={{ width: (limit ? Math.min(100, (total / limit) * 100) : 0) + '%' }} /></div>
+          <small>hepsi seçilirse {tl(all)}</small></div>
+        <label className="tv-kpi"><small>Yıllık düzensiz gider bütçem</small>
+          <input className="tv-in tv-in-b" inputMode="numeric" key={'l' + limit} defaultValue={limit ? limit.toLocaleString('tr-TR') : ''} placeholder="ör. 200.000"
+            onBlur={(e) => { const v = digits(e.target.value); if (v !== limit) save({ limit: v }); }} />
+          <small>{limit ? 'ayda ' + tl(limit / 12) : 'ne ayırabiliyorsan yaz'}</small></label>
+        <div className="tv-kpi"><small>{left < 0 ? 'Bütçeyi aşan' : 'Kalan'}</small><b className={left < 0 ? 'tv-red' : 'tv-ok'}>{limit ? tl(Math.abs(left)) : '—'}</b>
+          <small>Bütçede {inB} gider{data.sentAt ? ' · son gönderim ' + new Date(data.sentAt).toLocaleDateString('tr-TR') : ''}</small></div>
       </div>
       <p className="muted small">Bunlar kesin harcama değil, bütçe payı. Hepsi seçenek: toplama bakarak istediklerini “Aktif” yap ve tahmini tarihini seç; hangi bütçe ayına düşeceğini sistem bulur. Yalnız aktif ve tarihi olanlar bütçeye gider.</p>
       <div className="dg-acts">
@@ -103,13 +121,6 @@ export function IrregularPlan({ data, onSave }: { data: Irregular; onSave: (d: I
         {items.some((i) => i.sent) && <button type="button" className="btn btn-ghost bbtn-sm" disabled={!!busy} onClick={undoAll}>Hepsini bütçeden geri al</button>}
       </div>
 
-      {manual.length > 0 && (
-        <div className="dg-grp">
-          <h3 className="dg-h"><span>Bütçede elle girilmiş düzensiz giderler</span><small>{tl(manual.reduce((s, b) => s + Number(b.budget || 0), 0))}</small></h3>
-          {manual.map((b) => <div key={b.id} className="dg-man"><span>{b.name}</span><small>{b.date || '—'} · {tl(Number(b.budget || 0))}</small></div>)}
-          <p className="muted small">Bunlara buradan dokunulmaz; değiştirmek için bütçe uygulamasını kullan.</p>
-        </div>
-      )}
     </section>
   );
 }
