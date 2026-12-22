@@ -152,10 +152,17 @@ export function payRows(t: Trip): PayRow[] {
     return t.items.filter((i) => i.amt > 0).map((i) => ({ id: i.id, name: i.name || 'Kalem', amt: i.per ? i.amt * Math.max(1, t.people) : i.amt, cur: i.cur || 'TRY', pay: i.pay || month, inst: i.inst || 1, why: i.why }));
   return Number(t.est) > 0 ? [{ id: 'est', name: 'Genel bütçe', amt: Number(t.est), cur: t.estCur || 'TRY', pay: t.estPay || month, inst: t.estInst || 1 }] : [];
 }
+/** Bütçe ayı: bütçede K ayı = 26 (K-2) – 25 (K-1). Takvimde M ayında (1-25) yapılan ödeme bütçede M+1'e düşer. */
+export function budgetMonth(m: string): string {
+  const [y, mo] = m.split('-').map(Number);
+  if (!y || !mo) return m;
+  const d = new Date(y, mo, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 /** Bütçe uygulamasındaki seyahat planı biçimi (settings.plans[].lineItems). Planlayıcı kalemleri 'pl-' ile başlar. */
 export function budgetPlanOf(t: Trip) {
   return {
     name: t.title, startDate: t.start, endDate: t.end, destination: t.abroad ? 'Yurt dışı' : 'Yurt içi',
-    lineItems: payRows(t).map((r) => ({ id: 'pl-' + t.id + '-' + r.id, name: r.name, planned: Math.round(r.amt), currency: r.cur, paymentMonth: r.pay, installments: r.inst, note: 'Planlayıcıdan' }))
+    lineItems: payRows(t).map((r) => ({ id: 'pl-' + t.id + '-' + r.id, name: r.name, planned: Math.round(r.amt), currency: r.cur, paymentMonth: r.pay === (t.start || '').slice(0, 7) && Number(t.start.slice(8, 10)) >= 26 ? budgetMonth(budgetMonth(r.pay)) : budgetMonth(r.pay), installments: r.inst, note: 'Planlayıcıdan' }))
   };
 }
