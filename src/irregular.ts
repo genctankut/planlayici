@@ -12,8 +12,10 @@ export interface IrrItem {
   ok: boolean;
   /** Son bütçeye gönderimdeki imza; şimdiki imzadan farklıysa yeniden gönderilmeli. */
   sent?: string | null;
+  /** Bütçede elle girilmişten geldiyse bütçe plan id'si ve kalem id'si (aynı kayda bağlanır). */
+  budgetId?: string; budgetItemId?: string;
 }
-export interface Irregular { year: number; items: IrrItem[]; sentAt?: string | null }
+export interface Irregular { year: number; items: IrrItem[]; sentAt?: string | null; /** Yıllık düzensiz gider bütçem (TL). */ limit?: number }
 
 export const irrSig = (i: IrrItem) => JSON.stringify([i.name, i.amt, i.date, i.inst, i.group, i.note || '']);
 export const canSend = (i: IrrItem) => i.ok && !!i.date && i.amt > 0 && !!i.name.trim();
@@ -30,7 +32,8 @@ export const IRR_STATE_LABEL: Record<IrrState, string> = {
 export function irrBudgetPlan(i: IrrItem) {
   const pm = budgetMonth(i.date);
   return {
+    ...(i.budgetId ? { budgetId: i.budgetId } : {}),
     plannerIrrId: i.id, name: i.name.trim(), budgetGroup: i.group, budget: Math.round(i.amt), date: i.date,
-    lineItems: [{ id: 'pl-irr-' + i.id, name: i.name.trim(), planned: Math.round(i.amt), currency: 'TRY', paymentMonth: pm, date: i.date, installments: Math.max(1, i.inst || 1), note: i.note || 'Planlayıcıdan' }]
+    lineItems: [{ id: i.budgetItemId || 'pl-irr-' + i.id, name: i.name.trim(), planned: Math.round(i.amt), currency: 'TRY', paymentMonth: pm, date: i.date, installments: Math.max(1, i.inst || 1), note: i.note || 'Planlayıcıdan' }]
   };
 }
