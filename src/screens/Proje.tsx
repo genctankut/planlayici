@@ -8,6 +8,7 @@ import { BASICS } from '../modules';
 import { addDays, DAY_SHORT, daysBetween, MONTHS, parse, today, weekdayIndex } from '../dates';
 import { claude } from '../claude';
 import { TravelPlan, type TravelView } from '../components/TravelPlan';
+import { IrregularPlan } from '../components/IrregularPlan';
 import {
   blocksOf, fmt, GROUPS, isLate, isLocked, lateDays, openStep, openSteps, projPct, RES_TYPES, sortSteps, STATUSES, stepPct, stepTasks, whereChip
 } from '../projects';
@@ -16,7 +17,7 @@ import type { Decision, Project, ProjectGroup, Resource, Step, StepStatus, Task,
 // Proje ekranı (12 Ara, Tankut): Genel · Adımlar · Zaman çizelgesi · Notlar (notlar + kararlar + kaynaklar).
 // Önce ana adımlar; sadece açık adım görevlere bölünür. Görevler Planla'ya atılabilir. Gün gün plan (seyahat) ve Bütçe korunur.
 
-type Tab = 'genel' | 'adim' | 'zaman' | 'notlar' | 'gun' | 'butce' | TravelView;
+type Tab = 'genel' | 'adim' | 'zaman' | 'notlar' | 'gun' | 'butce' | 'dgider' | TravelView;
 interface DayRow { id?: string; project_id: string; day: string; city: string | null; stay: string | null; items: { time: string; text: string }[] }
 interface Budget { id: string; project_id: string; name: string; planned: number; spent: number; sort_order: number }
 
@@ -66,7 +67,7 @@ export const StatusTag = ({ s }: { s: StepStatus }) => <span className={'jst jst
 
 export function Proje({ world, project, onOpen, onChange, onBack, backLabel, others, onOpenProject }: { world: World; project: Project; onOpen: (t: Task) => void; onChange: (p: Project) => void; onBack: () => void; backLabel?: string; others?: Project[]; onOpenProject?: (id: string) => void }) {
   const { tasks, add, update } = useStore();
-  const [tab, setTab] = useState<Tab>(project.travel ? 'takvim' : 'genel');
+  const [tab, setTab] = useState<Tab>(project.travel ? 'takvim' : project.irregular ? 'dgider' : 'genel');
   const [steps, setSteps] = useState<Step[]>([]);
   const [days, setDays] = useState<DayRow[]>([]);
   const [budget, setBudget] = useState<Budget[]>([]);
@@ -439,7 +440,8 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel, oth
 
   const tabs: [Tab, string, number | null][] = [
     ...(project.travel ? [['takvim', 'Takvim', null], ['tatiller', 'Tatiller', project.travel.trips.length || null], ['tbutce', 'Bütçe', null]] as [Tab, string, number | null][] : []),
-    ...(project.travel ? [] : [['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null]] as [Tab, string, number | null][]),
+    ...(project.irregular ? [['dgider', 'Giderler', project.irregular.items.length || null]] as [Tab, string, number | null][] : []),
+    ...(project.travel || project.irregular ? [] : [['genel', 'Genel', null], ['adim', 'Adımlar', steps.length || null], ['zaman', 'Zaman çizelgesi', null]] as [Tab, string, number | null][]),
     ['notlar', 'Notlar', pages.length + resources.length + decisions.length || null],
     ...(tripDays.length && !project.travel ? [['gun', 'Gün gün plan', tripDays.length] as [Tab, string, number]] : []),
     ...((plannedSum > 0 || budget.length) && !project.travel ? [['butce', 'Bütçe', null] as [Tab, string, null]] : [])
@@ -459,15 +461,15 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel, oth
         </div>
         <div className="jmeta">
           <span className="jworld">{world.name} dünyası</span>
-          <label className="jdate"><Icon name="week" size={14} />
+          {!project.irregular && <label className="jdate"><Icon name="week" size={14} />
             <input type="date" value={project.start_date || ''} onChange={(e) => saveProject({ start_date: e.target.value || null })} aria-label="Başlangıç" />
             –
             <input type="date" value={project.end_date || ''} onChange={(e) => saveProject({ end_date: e.target.value || null })} aria-label="Bitiş" />
-          </label>
+          </label>}
           {project.end_date && group !== 'bitti' && !project.travel && <span className="jpill">Bitişe {daysBetween(t0, project.end_date)} gün</span>}
           {group === 'sira' && project.start_date && project.start_date > t0 && <span className="jpill">{daysBetween(t0, project.start_date)} gün sonra başlıyor</span>}
         </div>
-        {!project.travel && <div className="jbig">
+        {!project.travel && !project.irregular && <div className="jbig">
           <div><span className="muted small">Proje ilerlemesi</span><div className="jbig-r"><span className="pbar-tr"><i style={{ width: pct + '%' }} /></span><b>%{pct}</b></div></div>
           {opens.map((o) => <div key={o.id}><span className="muted small">Açık adım: {o.title}</span><div className="jbig-r"><span className="pbar-tr jbar-s"><i style={{ width: stepPct(o, pt) + '%' }} /></span><b>%{stepPct(o, pt)}</b></div></div>)}
           {steps.length > 0 && <span className="muted small">{steps.filter((x) => x.status === 'Tamam').length}/{steps.length} adım bitti</span>}
@@ -485,6 +487,8 @@ export function Proje({ world, project, onOpen, onChange, onBack, backLabel, oth
       {project.travel && (tab === 'takvim' || tab === 'tatiller' || tab === 'tbutce') && (
         <TravelPlan travel={project.travel} view={tab} onSave={(tr) => saveProject({ travel: tr })} />
       )}
+
+      {project.irregular && tab === 'dgider' && <IrregularPlan data={project.irregular} onSave={(d) => saveProject({ irregular: d })} />}
 
       {tab === 'genel' && (
         <section className="jgenel">
