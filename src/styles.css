@@ -1853,3 +1853,17 @@ select.jst { min-height: 30px; padding-right: 6px; cursor: pointer; }
 .pickbar .pickbar-open { background: var(--cream); color: var(--text); border-color: var(--cream); font-weight: 600; }
 .pickbar-m .pickbar-top .pickbar-open { margin-left: auto; }
 .pickbar-m .pickbar-top .pickbar-open + button { margin-left: 0; }
+/* Seyahat → Bütçe ödeme planı (22 Ara 2026) */
+.tv-pay { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); background: var(--cream); border-radius: 12px; padding: 12px; }
+.tv-pay-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.tv-pay-h small { color: var(--evc, #2F7E8C); font-weight: 600; }
+.tv-pay p { margin: 0; }
+.tv-payrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px 86px; gap: 8px; align-items: center; }
+.tv-payn { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.tv-payn small { color: var(--muted); font-size: 12px; }
+.tv-payrow .field { padding: 6px 8px; font-size: 14px; min-width: 0; }
+.tv-inst { display: flex; align-items: center; gap: 4px; }
+.tv-inst .field { width: 52px; }
+.tv-inst small { color: var(--muted); font-size: 12px; }
+.tv-target { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 560px) { .tv-payrow { grid-template-columns: minmax(0, 1fr) 120px; } .tv-payrow .tv-inst { grid-column: 2; } .tv-payn { grid-row: span 2; } }
