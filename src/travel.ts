@@ -147,22 +147,28 @@ export const emptyTravel = (year: number): Travel => ({ year, ent: 20, limit: 0,
 /** Bütçeye gidecek ödeme satırları: kalem kalemse kalemler, değilse tek "Genel bütçe" satırı (id 'est'). */
 export interface PayRow { id: string; name: string; amt: number; cur: Cur; pay: string; inst: number; why?: string }
 export function payRows(t: Trip): PayRow[] {
-  const month = (t.start || '').slice(0, 7);
+  const d = (v?: string) => payDate(v, t);
   if (t.mode === 'detay' && t.items.length)
-    return t.items.filter((i) => i.amt > 0).map((i) => ({ id: i.id, name: i.name || 'Kalem', amt: i.per ? i.amt * Math.max(1, t.people) : i.amt, cur: i.cur || 'TRY', pay: i.pay || month, inst: i.inst || 1, why: i.why }));
-  return Number(t.est) > 0 ? [{ id: 'est', name: 'Genel bütçe', amt: Number(t.est), cur: t.estCur || 'TRY', pay: t.estPay || month, inst: t.estInst || 1 }] : [];
+    return t.items.filter((i) => i.amt > 0).map((i) => ({ id: i.id, name: i.name || 'Kalem', amt: i.per ? i.amt * Math.max(1, t.people) : i.amt, cur: i.cur || 'TRY', pay: d(i.pay), inst: i.inst || 1, why: i.why }));
+  return Number(t.est) > 0 ? [{ id: 'est', name: 'Genel bütçe', amt: Number(t.est), cur: t.estCur || 'TRY', pay: d(t.estPay), inst: t.estInst || 1 }] : [];
 }
-/** Bütçe ayı: bütçede K ayı = 26 (K-2) – 25 (K-1). Takvimde M ayında (1-25) yapılan ödeme bütçede M+1'e düşer. */
-export function budgetMonth(m: string): string {
-  const [y, mo] = m.split('-').map(Number);
-  if (!y || !mo) return m;
-  const d = new Date(y, mo, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+/** Harcama TARİHİ (YYYY-MM-DD). Boşsa tatilin ilk günü; eski ay kayıtları (YYYY-MM) tatil ayıysa ilk gün, değilse ayın 15'i. */
+export function payDate(v: string | undefined, t: Trip): string {
+  if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  if (v && /^\d{4}-\d{2}$/.test(v)) return t.start && t.start.startsWith(v) ? t.start : v + '-15';
+  return t.start || '';
+}
+/** Bütçe ayı: bütçede K ayı = 26 (K-2) – 25 (K-1). Harcama tarihi 1-25 ise bir sonraki ay, 26-31 ise iki sonraki ay. */
+export function budgetMonth(date: string): string {
+  const [y, mo, d] = date.split('-').map(Number);
+  if (!y || !mo) return date;
+  const x = new Date(y, mo - 1 + ((d || 1) >= 26 ? 2 : 1), 1);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
 }
 /** Bütçe uygulamasındaki seyahat planı biçimi (settings.plans[].lineItems). Planlayıcı kalemleri 'pl-' ile başlar. */
 export function budgetPlanOf(t: Trip) {
   return {
     name: t.title, startDate: t.start, endDate: t.end, destination: t.abroad ? 'Yurt dışı' : 'Yurt içi',
-    lineItems: payRows(t).map((r) => ({ id: 'pl-' + t.id + '-' + r.id, name: r.name, planned: Math.round(r.amt), currency: r.cur, paymentMonth: r.pay === (t.start || '').slice(0, 7) && Number(t.start.slice(8, 10)) >= 26 ? budgetMonth(budgetMonth(r.pay)) : budgetMonth(r.pay), installments: r.inst, note: 'Planlayıcıdan' }))
+    lineItems: payRows(t).map((r) => ({ id: 'pl-' + t.id + '-' + r.id, name: r.name, planned: Math.round(r.amt), currency: r.cur, paymentMonth: budgetMonth(r.pay), payDate: r.pay, installments: r.inst, note: 'Planlayıcıdan' }))
   };
 }

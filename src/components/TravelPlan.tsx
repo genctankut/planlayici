@@ -323,6 +323,7 @@ function TripSheet({ trip, isNew, year, rate, leave, onClose, onSave, onDelete }
 
 type BudgetTravel = { id: string; name: string; plannerTripId: string | null; startDate: string | null };
 const ym = (s: string) => { const [y, m] = s.split('-').map(Number); return y && m ? `${MONTHS[m - 1]} ${y}` : '—'; };
+const dmy = (s: string) => { const [y, m, d] = s.split('-').map(Number); return y && m && d ? `${d} ${MONTHS[m - 1]} ${y}` : '—'; };
 
 // Ödeme planı + Bütçeye gönder (22 Ara 2026, Tankut): her kalemin bütçe ayı ve taksiti; Claude önerir, Tankut onaylar.
 function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void; onSent: (p: Partial<Trip>) => void }) {
@@ -351,12 +352,12 @@ function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void;
   const ask = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await claude<{ items: { id: string; month: string; inst: number; why: string }[] }>('pay', {
+      const r = await claude<{ items: { id: string; date?: string; month?: string; inst: number; why: string }[] }>('pay', {
         mode: 'pay', trip: { title: t.title, abroad: t.abroad, start: t.start, end: t.end, items: rows.map((x) => ({ id: x.id, name: x.name, amt: x.amt })) }
       }, 'plan-project');
       const by = new Map(r.items.map((x) => [x.id, x]));
-      if (by.has('est')) { const x = by.get('est')!; set({ estPay: x.month, estInst: x.inst }); }
-      set({ items: t.items.map((i) => { const x = by.get(i.id); return x ? { ...i, pay: x.month, inst: x.inst, why: x.why } : i; }) });
+      if (by.has('est')) { const x = by.get('est')!; set({ estPay: x.date || x.month, estInst: x.inst }); }
+      set({ items: t.items.map((i) => { const x = by.get(i.id); return x ? { ...i, pay: x.date || x.month, inst: x.inst, why: x.why } : i; }) });
     } catch (e) {
       setErr(e instanceof ClaudeError ? e.message : 'Claude şu an cevap veremedi.');
     } finally { setBusy(false); }
@@ -380,15 +381,15 @@ function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void;
   return (
     <div className="tv-pay">
       <div className="tv-pay-h"><b>Ödeme planı · Bütçe</b>{t.sentAt && <small>Bütçeye gönderildi: {new Date(t.sentAt).toLocaleDateString('tr-TR')}</small>}</div>
-      <p className="muted small">Her kalemin hangi ay ödeneceğini (takvim ayı) ve taksit sayısını seç. Bütçede ay 26'sından sonraki aya sayıldığı için ödeme bütçede bir sonraki ayda görünür.</p>
+      <p className="muted small">Her kalemin harcama tarihini ve taksit sayısını seç. Hangi bütçe ayına düşeceğini sistem bulur (yanında yazar).</p>
       {rows.map((r) => (
         <div key={r.id} className="tv-payrow">
           <span className="tv-payn">{r.name}<small>{r.cur === 'EUR' ? eur(r.amt) : tl(r.amt)} · bütçede {ym(budgetMonth(r.pay))}{r.why ? ' · ' + r.why : ''}</small></span>
-          <input type="month" className="field" value={r.pay} aria-label={r.name + ' ödeme ayı'} onChange={(e) => e.target.value && setRow(r.id, { pay: e.target.value, why: '' })} />
+          <input type="date" className="field" value={r.pay} aria-label={r.name + ' harcama tarihi'} onChange={(e) => e.target.value && setRow(r.id, { pay: e.target.value, why: '' })} />
           <label className="tv-inst"><input type="number" className="field" min={1} max={12} value={r.inst} aria-label="Taksit" onChange={(e) => setRow(r.id, { inst: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })} /><small>taksit</small></label>
         </div>
       ))}
-      <button type="button" className="btn btn-ghost bbtn-sm tv-self" disabled={busy} onClick={ask}>{busy ? 'Claude düşünüyor…' : 'Claude ödeme aylarını önersin'}</button>
+      <button type="button" className="btn btn-ghost bbtn-sm tv-self" disabled={busy} onClick={ask}>{busy ? 'Claude düşünüyor…' : 'Claude harcama tarihlerini önersin'}</button>
       {plans && plans.length > 0 && (
         <label className="tv-target"><small>Bütçede</small>
           <select className="field" value={target} onChange={(e) => setTarget(e.target.value)}>
@@ -397,7 +398,7 @@ function PayPlan({ t, set, onSent }: { t: Trip; set: (p: Partial<Trip>) => void;
           </select>
         </label>
       )}
-      <p className="muted small">İlk ödeme: {ym(rows.map((r) => r.pay).sort()[0] || '')} (bütçede {ym(budgetMonth(rows.map((r) => r.pay).sort()[0] || ''))}){linked ? ` · “${linked.name}” planına eklenir, oradaki eski kalemler kalır.` : ''}</p>
+      <p className="muted small">İlk harcama: {dmy(rows.map((r) => r.pay).sort()[0] || '')} (bütçede {ym(budgetMonth(rows.map((r) => r.pay).sort()[0] || ''))}){linked ? ` · “${linked.name}” planına eklenir, oradaki eski kalemler kalır.` : ''}</p>
       {err && <p className="tv-red">{err}</p>}
       <button type="button" className="btn btn-primary" disabled={sending || !t.on} onClick={send} title={!t.on ? 'Yıllık toplama dahil değil' : undefined}>
         {sending ? 'Gönderiliyor…' : t.sentAt ? 'Onayla ve bütçeyi güncelle' : 'Onayla ve bütçeye gönder'}
